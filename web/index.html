@@ -38,6 +38,8 @@
     <p id="status" role="status"></p>
 
     <div id="report" hidden>
+      <div class="reportbar"><button class="btn" id="print">Print or save as PDF</button></div>
+      <div class="printhead"><h1>Customer feedback report</h1><p id="printMeta"></p></div>
       <div class="card block">
         <h2>Overview of your reviews</h2>
         <div class="overview">
@@ -53,6 +55,14 @@
       <div class="card block">
         <h2>Fix these first</h2>
         <div id="priority" class="priority"></div>
+      </div>
+      <div class="card block">
+        <h2>What changed</h2>
+        <div id="changes"></div>
+      </div>
+      <div class="card block">
+        <h2>What is behind the complaints</h2>
+        <div id="causes"></div>
       </div>
       <div class="card block">
         <h2>Is it getting better?</h2>

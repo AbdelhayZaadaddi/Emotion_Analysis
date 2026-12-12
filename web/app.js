@@ -3,7 +3,7 @@ const EMOTIONS = ["Joy", "Love", "Surprise", "Sadness", "Anger", "Fear"];
 const NEGATIVE = ["Sadness", "Anger", "Fear"];
 const pct = v => Math.round(v * 100) + "%";
 let info, csv = null, results = [], filter = "All", topic = null, page = 0;
-const PAGE_SIZE = 25;
+const PAGE_SIZE = 10;
 
 // Build elements with textContent only, so review text can never run as HTML.
 function el(tag, props = {}, ...children) {
@@ -116,6 +116,7 @@ $("#run").onclick = async () => {
   $("#report").hidden = true;
   results = [];
   try {
+    $("#status").textContent = "";
     progress(0, texts.length);
     // Small groups, so the bar moves often
     for (let i = 0; i < texts.length; i += 5) {
@@ -128,7 +129,7 @@ $("#run").onclick = async () => {
     page = 0;
     report();
     if (!$("#report").hidden) fold(true, `${plural(results.length, "review")} analyzed`);
-    $("#status").textContent = all.length > 2000 ? "Only the first 2,000 reviews were read." : "";
+    if (all.length > 2000) $("#status").textContent = "Only the first 2,000 reviews were read.";
   } catch (error) {
     $("#status").textContent = "Analysis failed: " + error.message;
   }
@@ -154,6 +155,8 @@ function report() {
   summary(read);
   topics(read);
   priority(read);
+  changes(read);
+  causes(read);
   trend(read);
   grid(read);
   list();
@@ -295,6 +298,68 @@ function priority(read) {
       el("q", {textContent: quote.text}));
   }));
 }
+
+// Compares the latest stretch of time with the one just before it
+function changes(read) {
+  const note = textContent => el("p", {className: "note", textContent});
+  const dated = read.filter(r => r.date).sort((a, b) => a.date - b.date);
+  const DAY = 864e5;
+  const span = dated.length ? (dated.at(-1).date - dated[0].date) / DAY + 1 : 0;
+  if (span < 14) {
+    $("#changes").replaceChildren(note("Needs a date column covering at least two weeks."));
+    return;
+  }
+  const days = span >= 60 ? 30 : Math.floor(span / 2);
+  const end = +dated.at(-1).date;
+  const after = dated.filter(r => r.date > end - days * DAY);
+  const before = dated.filter(r => r.date > end - 2 * days * DAY && r.date <= end - days * DAY);
+  if (!before.length) {
+    $("#changes").replaceChildren(note("There are no reviews in the earlier period to compare with."));
+    return;
+  }
+  const negative = r => ["Negative", "Mixed"].includes(kind(r));
+  const share = (group, test) => group.filter(test).length / group.length;
+  const about = name => r => r.topics.some(t => t.topic === name && t.mood === "negative");
+  const rows = [["All reviews with something negative", negative],
+    ...topicCounts([...before, ...after]).filter(c => c.negative).map(c => [`Complaints about ${c.name.toLowerCase()}`, about(c.name)])]
+    .map(([label, test]) => ({label, test, was: share(before, test), now: share(after, test)}));
+  rows.splice(1, rows.length, ...rows.slice(1).sort((a, b) => (b.now - b.was) - (a.now - a.was)));
+
+  $("#changes").replaceChildren(
+    note(`Last ${days} days (${plural(after.length, "review")}) compared with the ${days} days before (${plural(before.length, "review")}).`),
+    ...rows.map(row => {
+      const points = Math.round((row.now - row.was) * 100);
+      const [word, tone] = points > 0 ? [`up ${points} points`, "worse"] : points < 0 ? [`down ${-points} points`, "better"] : ["no change", ""];
+      return el("div", {className: "change"}, el("span", {textContent: row.label}),
+        el("span", {textContent: `${pct(row.was)} → ${pct(row.now)}  (${before.filter(row.test).length} → ${after.filter(row.test).length})`}),
+        el("b", {className: tone, textContent: word}));
+    }),
+    ...(Math.min(before.length, after.length) < 10 ? [note("Fewer than 10 reviews in one period, so do not read much into these changes.")] : []));
+}
+
+// The words that come back most often in the complaints about each topic
+function causes(read) {
+  const blocks = topicCounts(read).filter(c => c.negative).map(c => {
+    const count = {};
+    read.forEach(r => r.topics.filter(t => t.topic === c.name).forEach(t =>
+      t.words.forEach(w => count[w] = (count[w] || 0) + 1)));
+    let words = Object.entries(count).filter(([, n]) => n > 1)
+      .sort((a, b) => b[1] - a[1] || b[0].length - a[0].length);
+    // "cold" adds nothing when "cold food" appears as often
+    words = words.filter(([w, n]) => !words.some(([other, m]) => other !== w && m >= n && other.split(" ").includes(w))).slice(0, 6);
+    return el("div", {className: "cause"}, el("strong", {textContent: c.name}),
+      el("span", {}, ...(words.length
+        ? words.map(([w, n]) => el("em", {className: "chip", textContent: `${w} · ${n}`}))
+        : [el("em", {className: "note", textContent: "No word comes back in more than one complaint."})])));
+  });
+  $("#causes").replaceChildren(...(blocks.length ? blocks : [el("p", {className: "note", textContent: "No complaint was found in a known topic."})]),
+    el("p", {className: "note", textContent: "Number of complaints using each word. Read the reviews to confirm the cause."}));
+}
+
+$("#print").onclick = () => {
+  $("#printMeta").textContent = `${plural(results.filter(r => !r.error).length, "review")} · printed ${new Date().toLocaleDateString("en-GB", {dateStyle: "long"})}`;
+  window.print();
+};
 
 function trend(read) {
   const dated = read.filter(r => r.date).sort((a, b) => a.date - b.date);
