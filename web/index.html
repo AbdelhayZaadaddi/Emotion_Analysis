@@ -15,7 +15,7 @@
     <button data-view="try">Try a sentence</button>
     <button data-view="model">The model</button>
   </nav>
-  <span id="badge" class="badge">loading…</span>
+  <label class="badge">Model <select id="modelChoice" disabled><option>loading…</option></select></label>
 </header>
 
 <main>
@@ -36,6 +36,7 @@
       <div id="preview" hidden></div>
     </div>
     <p id="status" role="status"></p>
+    <p id="modelNote" class="note" hidden></p>
 
     <div id="report" hidden>
       <div class="reportbar"><button class="btn" id="print">Print or save as PDF</button></div>

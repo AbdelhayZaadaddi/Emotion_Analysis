@@ -101,6 +101,7 @@ in complaints and can be printed or saved as a PDF.
 
 Charts show which topics to fix first, which feeling goes with each topic and, when the CSV
 has a date column (`2026-12-31` or `31/12/2026`), how complaints change over time.
+You can choose the model at the top of the page: DistilBERT or the improved SVM.
 It does not save any text. The code is in `server.py` and `web/`.
 
 ## 6. Folders

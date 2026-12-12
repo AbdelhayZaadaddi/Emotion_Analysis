@@ -12,7 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from src.prediction import (MODEL_NAME, analyze, explain_mixed, find_mixed,
+from src.prediction import (MODEL_NAME, MODELS, analyze, use_model, explain_mixed, find_mixed,
                             split_parts, word_influence)
 from src.topics import find_topics
 
@@ -25,10 +25,12 @@ app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost
 
 class Text(BaseModel):
     text: str = Field(max_length=5000)
+    model: str | None = None
 
 
 class Reviews(BaseModel):
     texts: list[str] = Field(max_length=100)
+    model: str | None = None
 
 
 def read(text):
@@ -53,13 +55,18 @@ def info():
     with open(ROOT / "data" / "sample_reviews.csv", encoding="utf-8") as f:
         sample = [[row["date"], row["review"]] for row in csv.DictReader(f)]
     proof = ROOT / "results" / "improvement" / "model_evidence.json"
-    return {"model": MODEL_NAME, "sample": sample,
+    return {"model": MODEL_NAME, "models": list(MODELS), "sample": sample,
             "evidence": json.loads(proof.read_text()) if proof.exists() else None,
             "results": json.loads(path.read_text()) if path.exists() else None}
 
 
 @app.post("/api/analyze")
 def analyze_one(body: Text):
+    with use_model(body.model):
+        return explain(body)
+
+
+def explain(body):
     result = read(body.text)
     if "error" in result:
         return result
@@ -76,6 +83,11 @@ def analyze_one(body: Text):
 
 @app.post("/api/reviews")
 def analyze_reviews(body: Reviews):
+    with use_model(body.model):
+        return read_all(body)
+
+
+def read_all(body):
     rows = []
     for text in body.texts:
         text = text[:5000]

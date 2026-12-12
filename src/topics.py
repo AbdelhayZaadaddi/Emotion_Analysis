@@ -22,17 +22,25 @@ MOOD_ORDER = ["negative", "positive", "other"]  # a complaint wins
 DULL = ENGLISH_STOP_WORDS | set("""really just got im ive dont didnt doesnt cant wont
     like feel felt time use used order ordered product thing things said says
     angry annoyed furious upset disappointed sad happy worried scared terrified cheated
-    mad frustrated frustrating unhappy love loved hate hated feeling""".split())
+    mad frustrated frustrating unhappy love loved hate hated feeling
+    considering expected expectation expectations better worse best worst good bad great poor
+    let far paid pay buy bought worth way lot make makes made want wanted going went come came
+    day days week weeks month months extremely completely totally absolutely quite far
+    nothing experience money spent spending regret honestly actually""".split())
 
 
 def key_words(part, topic_pattern):
     """Words and word pairs of one sentence that may explain a complaint."""
     words = re.findall(r"[a-z0-9]+", re.sub(r"['’]", "", part.lower()))
-    kept = [None if w in DULL or len(w) < 3 and not w.isdigit()
-            or topic_pattern.fullmatch(w) else w for w in words]
-    pairs = [f"{a} {b}" for a, b in zip(kept, kept[1:]) if a and b]
+    kept = [None if w in DULL or len(w) < 3 and not w.isdigit() else w for w in words]
+    topic = [bool(w and topic_pattern.fullmatch(w)) for w in kept]
 
-    return sorted({w for w in kept if w and not w.isdigit()} | set(pairs))
+    # A topic word alone says nothing ("battery"), but in a pair it does ("battery life")
+    singles = {w for w, is_topic in zip(kept, topic) if w and not is_topic and not w.isdigit()}
+    pairs = {f"{kept[i]} {kept[i + 1]}" for i in range(len(kept) - 1)
+             if kept[i] and kept[i + 1] and not (topic[i] and topic[i + 1])}
+
+    return sorted(singles | pairs)
 
 
 def mood(emotion, confidence):

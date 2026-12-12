@@ -1,5 +1,7 @@
 import math
 import re
+from contextlib import contextmanager
+from contextvars import ContextVar
 
 import joblib
 
@@ -24,7 +26,10 @@ EMOTIONS = {
 }
 
 
-def load_model():
+def load_models():
+    """Every model that can run here. The first one is the default."""
+
+    models = {}
 
     # DistilBERT s'il a été entraîné, sinon le SVM
     if (BERT_PATH / "config.json").exists():
@@ -62,7 +67,7 @@ def load_model():
 
                 return {EMOTIONS[i]: v for i, v in enumerate(values)}
 
-            return "DistilBERT", scores
+            models["DistilBERT"] = scores
 
     svm = joblib.load(SVM_PATH)
 
@@ -70,10 +75,26 @@ def load_model():
 
         return EMOTIONS[int(svm.predict([text])[0])]
 
-    return "SVM", label_only
+    models["SVM"] = label_only
+
+    return models
 
 
-MODEL_NAME, _model = load_model()
+MODELS = load_models()
+
+MODEL_NAME = next(iter(MODELS))
+
+_current = ContextVar("model", default=MODEL_NAME)
+
+
+@contextmanager
+def use_model(name):
+    """Run every analysis inside this block with the chosen model."""
+    token = _current.set(name if name in MODELS else MODEL_NAME)
+    try:
+        yield _current.get()
+    finally:
+        _current.reset(token)
 
 
 def analyze(text):
@@ -87,7 +108,7 @@ def analyze(text):
     if not processed_text.strip():
         return "No meaningful text detected.", None
 
-    result = _model(processed_text)
+    result = MODELS[_current.get()](processed_text)
 
     # Le SVM ne fournit pas de probabilités
     if isinstance(result, str):

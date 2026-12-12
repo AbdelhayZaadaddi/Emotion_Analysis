@@ -2,7 +2,7 @@ const $ = s => document.querySelector(s);
 const EMOTIONS = ["Joy", "Love", "Surprise", "Sadness", "Anger", "Fear"];
 const NEGATIVE = ["Sadness", "Anger", "Fear"];
 const pct = v => Math.round(v * 100) + "%";
-let info, csv = null, results = [], filter = "All", topic = null, page = 0;
+let info, csv = null, results = [], filter = "All", topic = null, phrase = null, page = 0;
 const PAGE_SIZE = 10;
 
 // Build elements with textContent only, so review text can never run as HTML.
@@ -118,16 +118,22 @@ $("#run").onclick = async () => {
   try {
     $("#status").textContent = "";
     progress(0, texts.length);
+    const model = $("#modelChoice").value;
     // Small groups, so the bar moves often
     for (let i = 0; i < texts.length; i += 5) {
-      results.push(...await api("reviews", {texts: texts.slice(i, i + 5)}));
+      results.push(...await api("reviews", {texts: texts.slice(i, i + 5), model}));
       progress(results.length, texts.length);
     }
     results.forEach((r, i) => r.date = items[i].date);
     filter = "All";
     topic = null;
+    phrase = null;
     page = 0;
     report();
+    $("#modelNote").hidden = false;
+    $("#modelNote").textContent = model === "SVM"
+      ? "Analyzed with SVM. It gives no confidence, so mixed reviews are not detected and nothing is flagged to check by hand."
+      : `Analyzed with ${model}.`;
     if (!$("#report").hidden) fold(true, `${plural(results.length, "review")} analyzed`);
     if (all.length > 2000) $("#status").textContent = "Only the first 2,000 reviews were read.";
   } catch (error) {
@@ -140,6 +146,7 @@ $("#run").onclick = async () => {
 
 const kind = r => r.mixed ? "Mixed" : NEGATIVE.includes(r.emotion) ? "Negative" : r.emotion === "Surprise" ? "Surprise" : "Positive";
 const main = r => r.mixed ? r.mixed.negative : r.emotion;
+const LABELS = {DistilBERT: "DistilBERT (more accurate)", SVM: "SVM (faster, no confidence)"};
 
 function report() {
   const read = results.filter(r => !r.error);
@@ -150,7 +157,7 @@ function report() {
   const share = k => pct(read.filter(r => kind(r) === k).length / read.length);
   const unsure = read.filter(r => !r.mixed && r.confidence !== null && r.confidence < .6).length;
   $("#stats").replaceChildren(...[[read.length, "reviews read"], [share("Positive"), "positive"],
-    [share("Negative"), "negative"], [share("Mixed"), "good and bad points"], [unsure, "to check by hand"]]
+    [share("Negative"), "negative"], [share("Mixed"), "good and bad points"], [read.some(r => r.confidence !== null) ? unsure : "n/a", "to check by hand"]]
     .map(([value, label]) => el("div", {}, el("strong", {textContent: value}), el("span", {textContent: label}))));
   summary(read);
   topics(read);
@@ -198,7 +205,7 @@ function topics(read) {
   if (!all.length) { $("#topics").textContent = "No known topic was mentioned."; return; }
   $("#topics").replaceChildren(...all.map(c => el("button", {
     className: "topic" + (c.name === topic ? " on" : ""),
-    onclick: () => { topic = topic === c.name ? null : c.name; filter = "All"; page = 0; topics(read); list(); }},
+    onclick: () => { topic = topic === c.name ? null : c.name; filter = "All"; phrase = null; page = 0; topics(read); list(); }},
     el("strong", {textContent: c.name}),
     el("span", {className: "split"}, ...[["negative", "Anger"], ["other", "Mixed"], ["positive", "Joy"]]
       .filter(([m]) => c[m]).map(([m, color]) => el("i", {title: `${c[m]} ${m}`, style: `flex:${c[m]};background:var(--${color})`}))),
@@ -208,12 +215,14 @@ function topics(read) {
 function shown() {
   const read = results.filter(r => !r.error);
   const order = r => kind(r) === "Negative" ? 0 : kind(r) === "Mixed" ? 1 : 2;
-  return read.filter(r => (filter === "All" || kind(r) === filter) && (!topic || r.topics.some(t => t.topic === topic))).sort((a, b) => order(a) - order(b));
+  return read.filter(r => (filter === "All" || kind(r) === filter) && (!topic || r.topics.some(t => t.topic === topic && (!phrase || t.words.includes(phrase))))).sort((a, b) => order(a) - order(b));
 }
 
 function list() {
   $("#filters").replaceChildren(...["All", "Negative", "Mixed", "Positive", "Surprise"].map(name =>
-    el("button", {textContent: name, className: name === filter ? "on" : "", onclick: () => { filter = name; page = 0; list(); }})));
+    el("button", {textContent: name, className: name === filter ? "on" : "", onclick: () => { filter = name; phrase = null; page = 0; list(); }})),
+    ...(phrase ? [el("button", {className: "on", textContent: `"${phrase}" in ${topic.toLowerCase()} · clear`,
+      onclick: () => { phrase = topic = null; page = 0; topics(results.filter(r => !r.error)); list(); }})] : []));
   const rows = shown();
   pages(rows.length);
   $("#list").replaceChildren(...rows.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map(r => {
@@ -337,23 +346,32 @@ function changes(read) {
     ...(Math.min(before.length, after.length) < 10 ? [note("Fewer than 10 reviews in one period, so do not read much into these changes.")] : []));
 }
 
-// The words that come back most often in the complaints about each topic
+// The phrases that come back most often in the complaints about each topic
 function causes(read) {
   const blocks = topicCounts(read).filter(c => c.negative).map(c => {
     const count = {};
     read.forEach(r => r.topics.filter(t => t.topic === c.name).forEach(t =>
       t.words.forEach(w => count[w] = (count[w] || 0) + 1)));
     let words = Object.entries(count).filter(([, n]) => n > 1)
-      .sort((a, b) => b[1] - a[1] || b[0].length - a[0].length);
-    // "cold" adds nothing when "cold food" appears as often
-    words = words.filter(([w, n]) => !words.some(([other, m]) => other !== w && m >= n && other.split(" ").includes(w))).slice(0, 6);
-    return el("div", {className: "cause"}, el("strong", {textContent: c.name}),
-      el("span", {}, ...(words.length
-        ? words.map(([w, n]) => el("em", {className: "chip", textContent: `${w} · ${n}`}))
-        : [el("em", {className: "note", textContent: "No word comes back in more than one complaint."})])));
+      .sort((a, b) => b[1] - a[1] || b[0].split(" ").length - a[0].split(" ").length);
+    // "life" adds nothing when "battery life" appears as often
+    words = words.filter(([w, n]) => !words.some(([other, m]) =>
+      other !== w && m >= n && other.split(" ").includes(w))).slice(0, 5);
+    const rows = words.map(([w, n]) => el("button", {className: "phrase",
+      onclick: () => {
+        phrase = w; topic = c.name; filter = "All"; page = 0;
+        topics(read); list();
+        $("#filters").scrollIntoView({behavior: "smooth", block: "start"});
+      }},
+      el("span", {textContent: w}), el("b", {textContent: n}),
+      el("i", {}, el("u", {style: `width:${Math.min(n / c.negative, 1) * 100}%`}))));
+    return el("div", {className: "cause"},
+      el("h3", {textContent: c.name}), el("small", {textContent: plural(c.negative, "complaint")}),
+      ...(rows.length ? rows : [el("p", {className: "note", textContent: "Nothing comes back in more than one complaint."})]));
   });
-  $("#causes").replaceChildren(...(blocks.length ? blocks : [el("p", {className: "note", textContent: "No complaint was found in a known topic."})]),
-    el("p", {className: "note", textContent: "Number of complaints using each word. Read the reviews to confirm the cause."}));
+  $("#causes").replaceChildren(
+    ...(blocks.length ? [el("div", {className: "causes"}, ...blocks)] : [el("p", {className: "note", textContent: "No complaint was found in a known topic."})]),
+    el("p", {className: "note", textContent: "Number of complaints using each phrase. Click one to read those reviews."}));
 }
 
 $("#print").onclick = () => {
@@ -451,7 +469,7 @@ function grid(read) {
 $("#go").onclick = async () => {
   $("#go").disabled = true;
   try {
-    const r = await api("analyze", {text: $("#one").value});
+    const r = await api("analyze", {text: $("#one").value, model: $("#modelChoice").value});
     $("#detail").replaceChildren();
     if (r.error) { $("#verdict").replaceChildren(el("p", {textContent: r.error})); }
     else showOne(r);
@@ -531,6 +549,13 @@ function model() {
 
 api("info").then(data => {
   info = data;
-  $("#badge").textContent = data.model === "DistilBERT" ? "DistilBERT" : "Backup SVM model";
+  $("#modelChoice").replaceChildren(...data.models.map(name => el("option", {value: name, textContent: LABELS[name] || name})));
+  $("#modelChoice").disabled = data.models.length < 2;
   model();
-}).catch(error => $("#badge").textContent = error.message);
+}).catch(error => $("#status").textContent = error.message);
+
+// A new model means new answers: run again whatever is on screen
+$("#modelChoice").onchange = () => {
+  if (!$("#report").hidden) $("#run").click();
+  if ($("#verdict h3")) $("#go").click();
+};
