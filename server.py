@@ -51,7 +51,7 @@ def mixed_of(text):
 def info():
     path = ROOT / "results" / "improvement" / "distilbert_results.json"
     with open(ROOT / "data" / "sample_reviews.csv", encoding="utf-8") as f:
-        sample = [row["review"] for row in csv.DictReader(f)]
+        sample = [[row["date"], row["review"]] for row in csv.DictReader(f)]
     return {"model": MODEL_NAME, "sample": sample,
             "results": json.loads(path.read_text()) if path.exists() else None}
 

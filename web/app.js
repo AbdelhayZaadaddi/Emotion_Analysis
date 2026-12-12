@@ -68,11 +68,21 @@ $("#drop").ondragleave = () => $("#drop").classList.remove("over");
 $("#drop").ondrop = e => { e.preventDefault(); $("#drop").classList.remove("over"); loadFile(e.dataTransfer.files[0]); };
 function clearFile() { csv = null; $("#columnBox").hidden = true; $("#file").value = ""; }
 $("#paste").oninput = clearFile;
-$("#sample").onclick = () => { clearFile(); $("#paste").value = info.sample.join("\n"); $("#run").click(); };
+$("#sample").onclick = () => {
+  clearFile();
+  csv = [["date", "review"], ...info.sample];
+  $("#column").replaceChildren(el("option", {value: 1, textContent: "review"}));
+  $("#paste").value = info.sample.map(r => r[1]).join("\n");
+  $("#run").click();
+};
 
 $("#run").onclick = async () => {
-  const all = csv ? csv.slice(1).map(r => r[$("#column").value] || "") : $("#paste").value.split("\n");
-  const texts = all.map(t => t.trim()).filter(Boolean).slice(0, 2000);
+  const dateColumn = csv ? findDates(csv) : -1;
+  const all = csv
+    ? csv.slice(1).map(r => ({text: r[$("#column").value] || "", date: dateColumn < 0 ? null : parseDate(r[dateColumn])}))
+    : $("#paste").value.split("\n").map(text => ({text, date: null}));
+  const items = all.map(x => ({...x, text: x.text.trim()})).filter(x => x.text).slice(0, 2000);
+  const texts = items.map(x => x.text);
   if (!texts.length) { $("#status").textContent = "Add some reviews first."; return; }
   $("#run").disabled = true;
   $("#report").hidden = true;
@@ -82,6 +92,7 @@ $("#run").onclick = async () => {
       $("#status").textContent = `Reading review ${i + 1} of ${texts.length}…`;
       results.push(...await api("reviews", {texts: texts.slice(i, i + 20)}));
     }
+    results.forEach((r, i) => r.date = items[i].date);
     filter = "All";
     topic = null;
     report();
@@ -111,6 +122,9 @@ function report() {
     .map(([value, label]) => el("div", {}, el("strong", {textContent: value}), el("span", {textContent: label}))));
   summary(read);
   topics(read);
+  priority(read);
+  trend(read);
+  grid(read);
   list();
 }
 
@@ -185,6 +199,78 @@ $("#export").onclick = () => {
   const blob = new Blob(["﻿" + lines.map(l => l.map(cell).join(",")).join("\n")], {type: "text/csv"});
   el("a", {href: URL.createObjectURL(blob), download: "feedback_emotions.csv"}).click();
 };
+
+// ---------- Analytics ----------
+// Accepts 2026-12-31 or 31/12/2026 (day first). Anything else is not a date.
+function parseDate(value = "") {
+  let m = value.trim().match(/^(\d{4})-(\d{1,2})-(\d{1,2})/), y, month, day;
+  if (m) [, y, month, day] = m.map(Number);
+  else if ((m = value.trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/))) [, day, month, y] = m.map(Number);
+  else return null;
+  const date = new Date(Date.UTC(y, month - 1, day));
+  return date.getUTCDate() === day && date.getUTCMonth() === month - 1 ? date : null;
+}
+
+function findDates([header, ...rows]) {
+  return header.findIndex((_, i) => rows.filter(r => parseDate(r[i])).length >= rows.length * .8);
+}
+
+function priority(read) {
+  const worst = topicCounts(read).filter(c => c.negative).slice(0, 3);
+  if (!worst.length) { $("#priority").textContent = "No complaint was found in a known topic."; return; }
+  $("#priority").replaceChildren(...worst.map((c, i) => {
+    const complaints = read.filter(r => r.topics.some(t => t.topic === c.name && t.mood === "negative"));
+    const quote = complaints.sort((a, b) => (b.confidence ?? 0) - (a.confidence ?? 0))[0];
+    return el("div", {className: "todo"},
+      el("span", {className: "rank", textContent: i + 1}),
+      el("strong", {textContent: c.name}),
+      el("span", {textContent: `${plural(c.negative, "complaint")} · ${pct(c.negative / c.total)} of its mentions`}),
+      el("q", {textContent: quote.text}));
+  }));
+}
+
+function trend(read) {
+  const dated = read.filter(r => r.date).sort((a, b) => a.date - b.date);
+  if (dated.length < 2) {
+    $("#trend").replaceChildren(el("p", {className: "note", textContent: "Upload a CSV with a date column (2026-12-31 or 31/12/2026) to see the trend."}));
+    return;
+  }
+  const byMonth = dated.at(-1).date - dated[0].date > 90 * 864e5;
+  const key = d => {
+    if (byMonth) return d.toISOString().slice(0, 7);
+    const monday = new Date(d);
+    monday.setUTCDate(d.getUTCDate() - (d.getUTCDay() + 6) % 7);
+    return monday.toISOString().slice(0, 10);
+  };
+  const periods = {};
+  dated.forEach(r => (periods[key(r.date)] ??= []).push(r));
+  const shownPeriods = Object.entries(periods).slice(-12);
+  const columns = shownPeriods.map(([name, group]) => {
+    const count = kinds => group.filter(r => kinds.includes(kind(r))).length;
+    const parts = [["Negative", "Anger", count(["Negative"])], ["Mixed", "Mixed", count(["Mixed"])],
+                   ["Positive or surprise", "Joy", count(["Positive", "Surprise"])]].filter(p => p[2]);
+    return el("div", {className: "period"},
+      el("b", {textContent: pct(count(["Negative", "Mixed"]) / group.length)}),
+      el("div", {className: "column"}, ...parts.map(([label, color, n]) =>
+        el("i", {title: `${label}: ${n}`, style: `height:${n / group.length * 100}%;background:var(--${color})`}))),
+      el("small", {textContent: (byMonth ? name : "week of " + name.slice(5)) + ` (${group.length})`}));
+  });
+  $("#trend").replaceChildren(el("div", {className: "columns"}, ...columns),
+    el("p", {className: "note", textContent: "Percentage: reviews with something negative. Red negative, grey mixed, yellow positive or surprise. Review count in brackets; few reviews make a percentage unreliable."}));
+}
+
+function grid(read) {
+  const all = topicCounts(read);
+  if (!all.length) { $("#grid").textContent = "No known topic was mentioned."; return; }
+  const found = (name, emotion) => read.filter(r => r.topics.some(t => t.topic === name && t.emotion === emotion)).length;
+  const most = Math.max(...all.flatMap(c => EMOTIONS.map(e => found(c.name, e))), 1);
+  $("#grid").replaceChildren(el("table", {},
+    el("tr", {}, el("th"), ...EMOTIONS.map(e => el("th", {textContent: `${ICONS[e]} ${e}`}))),
+    ...all.map(c => el("tr", {}, el("th", {textContent: c.name}), ...EMOTIONS.map(e => {
+      const n = found(c.name, e);
+      return el("td", {textContent: n || "", style: `background:color-mix(in srgb,var(--${e}) ${Math.round(n / most * 60)}%,var(--bg))`});
+    })))));
+}
 
 // ---------- One sentence ----------
 $("#go").onclick = async () => {

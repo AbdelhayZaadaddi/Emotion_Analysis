@@ -96,6 +96,8 @@ python server.py
 Then open http://127.0.0.1:8000. It also shows what customers talk about (delivery, price,
 support, quality, app and website), how each topic feels, and a short summary. Topics are
 found from keyword lists in `src/topics.py`, so a review using other words gets no topic.
+Charts show which topics to fix first, which feeling goes with each topic and, when the CSV
+has a date column (`2026-12-31` or `31/12/2026`), how complaints change over time.
 It does not save any text. The code is in `server.py` and `web/`.
 
 ## 6. Folders
