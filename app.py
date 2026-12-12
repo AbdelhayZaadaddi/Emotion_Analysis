@@ -20,7 +20,6 @@ from src.history import (
 
 st.set_page_config(
     page_title="EmotionAI",
-    page_icon="🧠",
     layout="wide"
 )
 
@@ -43,12 +42,12 @@ with open(css_path, encoding="utf-8") as f:
 # ======================================
 
 emotions = {
-    "Joy": ("😊", "#EAB308"),
-    "Sadness": ("😢", "#3B82F6"),
-    "Love": ("❤️", "#EC4899"),
-    "Anger": ("😡", "#EF4444"),
-    "Fear": ("😨", "#8B5CF6"),
-    "Surprise": ("😲", "#F97316")
+    "Joy": ("", "#EAB308"),
+    "Sadness": ("", "#3B82F6"),
+    "Love": ("", "#EC4899"),
+    "Anger": ("", "#EF4444"),
+    "Fear": ("", "#8B5CF6"),
+    "Surprise": ("", "#F97316")
 }
 
 
@@ -114,7 +113,7 @@ else:
 
 with st.sidebar:
 
-    st.title("🧠 EmotionAI")
+    st.title("EmotionAI")
 
     st.caption("Intelligent Emotion Analysis")
 
@@ -123,12 +122,12 @@ with st.sidebar:
     page = st.radio(
         "NAVIGATION",
         [
-            "🏠 Dashboard",
-            "📥 Feedback Analysis",
-            "🔍 Emotion Detection",
-            "📋 History",
-            "📊 Model Performance",
-            "ℹ️ About"
+            "Dashboard",
+            "Feedback Analysis",
+            "Emotion Detection",
+            "History",
+            "Model Performance",
+            "About"
         ]
     )
 
@@ -149,7 +148,7 @@ with st.sidebar:
 # DASHBOARD
 # ======================================
 
-if page == "🏠 Dashboard":
+if page == "Dashboard":
 
     dashboard.home(
         load_history(), emotions, MODEL_NAME, active_accuracy, active_f1
@@ -160,7 +159,7 @@ if page == "🏠 Dashboard":
 # FEEDBACK ANALYSIS
 # ======================================
 
-elif page == "📥 Feedback Analysis":
+elif page == "Feedback Analysis":
 
     feedback_page.render(emotions)
 
@@ -169,7 +168,7 @@ elif page == "📥 Feedback Analysis":
 # EMOTION DETECTION
 # ======================================
 
-elif page == "🔍 Emotion Detection":
+elif page == "Emotion Detection":
 
     detection_page.render(emotions)
 
@@ -178,9 +177,9 @@ elif page == "🔍 Emotion Detection":
 # HISTORY
 # ======================================
 
-elif page == "📋 History":
+elif page == "History":
 
-    st.title("📋 Analysis History")
+    st.title("Analysis History")
 
     st.write(
         "Explore your previous emotion analyses."
@@ -197,9 +196,9 @@ elif page == "📋 History":
         counts = history["Emotion"].value_counts()
 
         dashboard.tiles([
-            ("📝", "Analyses", len(history), "in your history"),
-            ("🏆", "Most frequent", counts.index[0], f"{counts.iloc[0]} times"),
-            ("🎨", "Emotions seen", len(counts), "out of 6")
+            ("", "Analyses", len(history), "in your history"),
+            ("", "Most frequent", counts.index[0], f"{counts.iloc[0]} times"),
+            ("", "Emotions seen", len(counts), "out of 6")
         ])
 
         left, right = st.columns(2, gap="large")
@@ -260,7 +259,7 @@ elif page == "📋 History":
 
         # Export CSV
         st.download_button(
-            label="⬇️ Export filtered history (CSV)",
+            label="Export filtered history (CSV)",
             data=filtered.to_csv(
                 index=False
             ).encode("utf-8-sig"),
@@ -276,7 +275,7 @@ elif page == "📋 History":
             )
 
             if st.button(
-                "🗑️ Clear History",
+                "Clear History",
                 disabled=not confirm
             ):
 
@@ -289,9 +288,9 @@ elif page == "📋 History":
 # MODEL PERFORMANCE
 # ======================================
 
-elif page == "📊 Model Performance":
+elif page == "Model Performance":
 
-    st.title("📊 Model Performance")
+    st.title("Model Performance")
 
     dashboard.performance(svm, bert)
 
@@ -300,9 +299,9 @@ elif page == "📊 Model Performance":
 # ABOUT
 # ======================================
 
-elif page == "ℹ️ About":
+elif page == "About":
 
-    st.title("ℹ️ About EmotionAI")
+    st.title("About EmotionAI")
 
     st.markdown("""
     <div class="hero">

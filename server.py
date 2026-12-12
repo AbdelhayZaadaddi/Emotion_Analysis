@@ -52,7 +52,9 @@ def info():
     path = ROOT / "results" / "improvement" / "distilbert_results.json"
     with open(ROOT / "data" / "sample_reviews.csv", encoding="utf-8") as f:
         sample = [[row["date"], row["review"]] for row in csv.DictReader(f)]
+    proof = ROOT / "results" / "improvement" / "model_evidence.json"
     return {"model": MODEL_NAME, "sample": sample,
+            "evidence": json.loads(proof.read_text()) if proof.exists() else None,
             "results": json.loads(path.read_text()) if path.exists() else None}
 
 

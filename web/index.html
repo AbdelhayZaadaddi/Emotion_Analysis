@@ -25,6 +25,7 @@
       <p>Drop a CSV of reviews, or paste them one per line. English only. Nothing is saved.</p>
     </div>
     <div class="input card" id="drop">
+      <div class="folded"><span id="foldedText"></span><button class="btn ghost" id="expand" aria-expanded="false">Show input</button></div>
       <textarea id="paste" placeholder="Paste reviews here, one per line…"></textarea>
       <div class="actions">
         <label class="btn ghost">Upload CSV<input type="file" id="file" accept=".csv" hidden></label>
@@ -32,10 +33,19 @@
         <button class="btn" id="run">Analyze reviews</button>
       </div>
       <div id="columnBox" hidden>Review column: <select id="column"></select></div>
+      <div id="preview" hidden></div>
     </div>
     <p id="status" role="status"></p>
 
     <div id="report" hidden>
+      <div class="card block">
+        <h2>Overview of your reviews</h2>
+        <div class="overview">
+          <div><div id="donut" class="donut" role="img"></div><div id="legend" class="legend"></div></div>
+          <div id="emotionChart" class="columns"></div>
+        </div>
+        <div id="stats" class="stats"></div>
+      </div>
       <div class="card summary">
         <h2>In short</h2>
         <div id="summary"></div>
@@ -57,17 +67,12 @@
         <div id="topics"></div>
         <p class="note">Topics are found from keywords. Click one to see its reviews.</p>
       </div>
-      <div class="card">
-        <h2>The mood, at a glance</h2>
-        <div id="spectrum" class="spectrum"></div>
-        <div id="legend" class="legend"></div>
-        <div id="stats" class="stats"></div>
-      </div>
       <div class="listhead">
         <div id="filters" class="filters"></div>
         <button class="btn ghost" id="export">Download CSV</button>
       </div>
       <div id="list" class="list"></div>
+      <div id="pages" class="pages" role="group" aria-label="Review pages"></div>
     </div>
   </section>
 
@@ -88,6 +93,13 @@
     <div id="metrics"></div>
   </section>
 </main>
+<div id="overlay" class="overlay" hidden>
+  <div class="card loading">
+    <h2>Reading your reviews…</h2>
+    <div id="progress" class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-label="Analysis progress"><i></i></div>
+    <p id="progressText" role="status"></p>
+  </div>
+</div>
 <script src="app.js"></script>
 </body>
 </html>

@@ -1,9 +1,9 @@
 const $ = s => document.querySelector(s);
 const EMOTIONS = ["Joy", "Love", "Surprise", "Sadness", "Anger", "Fear"];
-const ICONS = {Joy:"😊", Love:"❤️", Surprise:"😲", Sadness:"😢", Anger:"😡", Fear:"😨"};
 const NEGATIVE = ["Sadness", "Anger", "Fear"];
 const pct = v => Math.round(v * 100) + "%";
-let info, csv = null, results = [], filter = "All", topic = null;
+let info, csv = null, results = [], filter = "All", topic = null, page = 0;
+const PAGE_SIZE = 25;
 
 // Build elements with textContent only, so review text can never run as HTML.
 function el(tag, props = {}, ...children) {
@@ -28,6 +28,21 @@ document.querySelectorAll("nav button").forEach(button => button.onclick = () =>
   $("#" + button.dataset.view).classList.add("on");
 });
 
+// Folds the input away so the report is what you see
+function fold(on, label = "") {
+  $("#drop").classList.toggle("collapsed", on);
+  if (label) $("#foldedText").textContent = label;
+}
+$("#expand").onclick = () => fold(false);
+
+function progress(done, total) {
+  const percent = Math.round(done / total * 100);
+  $("#overlay").hidden = false;
+  $("#progress").ariaValueNow = percent;
+  $("#progress i").style.width = percent + "%";
+  $("#progressText").textContent = `${done} of ${total} analyzed (${percent}%)`;
+}
+
 // ---------- CSV ----------
 function parseCSV(text) {
   text = text.replace(/^﻿/, "");
@@ -51,6 +66,7 @@ function parseCSV(text) {
 
 async function loadFile(file) {
   if (!file) return;
+  fold(false);  // a file dropped on the folded box must be visible
   csv = parseCSV(await file.text());
   if (csv.length < 2) { csv = null; $("#status").textContent = "That file has no rows under its header."; return; }
   const [header, ...rows] = csv;
@@ -58,15 +74,25 @@ async function loadFile(file) {
   const longest = header.map((_, i) => i).sort((a, b) => length(b) - length(a))[0];
   $("#column").replaceChildren(...header.map((name, i) => el("option", {value: i, textContent: name, selected: i === longest})));
   $("#columnBox").hidden = false;
+  preview(header, rows);
   $("#paste").value = "";
   $("#status").textContent = `${file.name}: ${rows.length} rows ready.`;
+}
+
+// First five columns and rows, so the user can check the file was read correctly
+function preview(header, rows) {
+  const names = header.slice(0, 5);
+  const line = (tag, row) => el("tr", {}, ...names.map((_, i) => el(tag, {textContent: row[i] || "", className: (row[i] || "").length > 60 ? "long" : ""})));
+  $("#preview").replaceChildren(el("table", {}, line("th", header), ...rows.slice(0, 5).map(r => line("td", r))),
+    el("p", {className: "note", textContent: `First ${Math.min(5, rows.length)} of ${rows.length} rows, ${names.length} of ${header.length} columns.`}));
+  $("#preview").hidden = false;
 }
 
 $("#file").onchange = e => loadFile(e.target.files[0]);
 $("#drop").ondragover = e => { e.preventDefault(); $("#drop").classList.add("over"); };
 $("#drop").ondragleave = () => $("#drop").classList.remove("over");
 $("#drop").ondrop = e => { e.preventDefault(); $("#drop").classList.remove("over"); loadFile(e.dataTransfer.files[0]); };
-function clearFile() { csv = null; $("#columnBox").hidden = true; $("#file").value = ""; }
+function clearFile() { csv = null; $("#columnBox").hidden = true; $("#preview").hidden = true; $("#file").value = ""; }
 $("#paste").oninput = clearFile;
 $("#sample").onclick = () => {
   clearFile();
@@ -85,21 +111,29 @@ $("#run").onclick = async () => {
   const texts = items.map(x => x.text);
   if (!texts.length) { $("#status").textContent = "Add some reviews first."; return; }
   $("#run").disabled = true;
+  $("#status").textContent = "";
+  document.querySelectorAll("header, main").forEach(n => n.inert = true);  // no clicks behind the overlay
   $("#report").hidden = true;
   results = [];
   try {
-    for (let i = 0; i < texts.length; i += 20) {
-      $("#status").textContent = `Reading review ${i + 1} of ${texts.length}…`;
-      results.push(...await api("reviews", {texts: texts.slice(i, i + 20)}));
+    progress(0, texts.length);
+    // Small groups, so the bar moves often
+    for (let i = 0; i < texts.length; i += 5) {
+      results.push(...await api("reviews", {texts: texts.slice(i, i + 5)}));
+      progress(results.length, texts.length);
     }
     results.forEach((r, i) => r.date = items[i].date);
     filter = "All";
     topic = null;
+    page = 0;
     report();
+    if (!$("#report").hidden) fold(true, `${plural(results.length, "review")} analyzed`);
     $("#status").textContent = all.length > 2000 ? "Only the first 2,000 reviews were read." : "";
   } catch (error) {
     $("#status").textContent = "Analysis failed: " + error.message;
   }
+  $("#overlay").hidden = true;
+  document.querySelectorAll("header, main").forEach(n => n.inert = false);
   $("#run").disabled = false;
 };
 
@@ -111,10 +145,7 @@ function report() {
   if (!read.length) { $("#status").textContent = "No readable English text was found."; return; }
   $("#report").hidden = false;
   const count = name => read.filter(r => main(r) === name).length;
-  $("#spectrum").replaceChildren(...EMOTIONS.filter(count).map(n =>
-    el("i", {title: `${n}: ${count(n)}`, style: `flex:${count(n)} 1 0;background:var(--${n})`})));
-  $("#legend").replaceChildren(...EMOTIONS.map(n =>
-    el("span", {}, el("b", {style: `background:var(--${n})`}), `${n} ${count(n)}`)));
+  overview(read, count);
   const share = k => pct(read.filter(r => kind(r) === k).length / read.length);
   const unsure = read.filter(r => !r.mixed && r.confidence !== null && r.confidence < .6).length;
   $("#stats").replaceChildren(...[[read.length, "reviews read"], [share("Positive"), "positive"],
@@ -164,7 +195,7 @@ function topics(read) {
   if (!all.length) { $("#topics").textContent = "No known topic was mentioned."; return; }
   $("#topics").replaceChildren(...all.map(c => el("button", {
     className: "topic" + (c.name === topic ? " on" : ""),
-    onclick: () => { topic = topic === c.name ? null : c.name; filter = "All"; topics(read); list(); }},
+    onclick: () => { topic = topic === c.name ? null : c.name; filter = "All"; page = 0; topics(read); list(); }},
     el("strong", {textContent: c.name}),
     el("span", {className: "split"}, ...[["negative", "Anger"], ["other", "Mixed"], ["positive", "Joy"]]
       .filter(([m]) => c[m]).map(([m, color]) => el("i", {title: `${c[m]} ${m}`, style: `flex:${c[m]};background:var(--${color})`}))),
@@ -179,15 +210,27 @@ function shown() {
 
 function list() {
   $("#filters").replaceChildren(...["All", "Negative", "Mixed", "Positive", "Surprise"].map(name =>
-    el("button", {textContent: name, className: name === filter ? "on" : "", onclick: () => { filter = name; list(); }})));
-  $("#list").replaceChildren(...shown().map(r => {
-    const tag = r.mixed ? `${ICONS[r.mixed.positive]}${ICONS[r.mixed.negative]} Mixed` : `${ICONS[r.emotion]} ${r.emotion}`;
+    el("button", {textContent: name, className: name === filter ? "on" : "", onclick: () => { filter = name; page = 0; list(); }})));
+  const rows = shown();
+  pages(rows.length);
+  $("#list").replaceChildren(...rows.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map(r => {
+    const tag = r.mixed ? "Mixed" : r.emotion;
     const score = r.mixed || r.confidence === null ? "" : pct(r.confidence);
     return el("div", {className: "row", style: `--c:var(--${r.mixed ? "Mixed" : r.emotion})`},
       el("span", {className: "tag", textContent: tag}),
       el("span", {}, r.text, ...r.topics.map(t => el("em", {className: "chip", textContent: t.topic}))),
       el("span", {className: "score", textContent: score}));
   }));
+}
+
+function pages(total) {
+  const count = Math.ceil(total / PAGE_SIZE);
+  $("#pages").hidden = count < 2;
+  const go = (label, step, disabled) => el("button", {className: "btn ghost", textContent: label, disabled,
+    onclick: () => { page += step; list(); $("#filters").scrollIntoView({block: "center"}); }});
+  $("#pages").replaceChildren(go("← Previous", -1, page === 0),
+    el("span", {textContent: `${page * PAGE_SIZE + 1}–${Math.min((page + 1) * PAGE_SIZE, total)} of ${total} · page ${page + 1} of ${count}`}),
+    go("Next →", 1, page >= count - 1));
 }
 
 $("#export").onclick = () => {
@@ -201,6 +244,30 @@ $("#export").onclick = () => {
 };
 
 // ---------- Analytics ----------
+function overview(read, count) {
+  // Donut: how many reviews are positive, negative, mixed or surprised
+  const groups = [["Positive", "Joy"], ["Negative", "Anger"], ["Mixed", "Mixed"], ["Surprise", "Surprise"]]
+    .map(([name, color]) => ({name, color, n: read.filter(r => kind(r) === name).length}));
+  let angle = 0;
+  const slices = groups.filter(g => g.n).map(g => {
+    const start = angle;
+    angle += g.n / read.length * 360;
+    return `var(--${g.color}) ${start}deg ${angle}deg`;
+  });
+  $("#donut").style.background = `conic-gradient(${slices.join(",")})`;
+  $("#donut").ariaLabel = groups.map(g => `${g.name}: ${g.n}`).join(", ");
+  $("#donut").replaceChildren(el("div", {}, el("strong", {textContent: read.length}), el("small", {textContent: "reviews"})));
+  $("#legend").replaceChildren(...groups.map(g =>
+    el("span", {}, el("b", {style: `background:var(--${g.color})`}), `${g.name} ${pct(g.n / read.length)}`)));
+
+  // Columns: number of reviews for each emotion
+  const most = Math.max(...EMOTIONS.map(count), 1);
+  $("#emotionChart").replaceChildren(...EMOTIONS.map(name => el("div", {className: "period"},
+    el("b", {textContent: count(name)}),
+    el("div", {className: "column"}, el("i", {style: `height:${count(name) / most * 100}%;background:var(--${name});border-radius:8px 8px 0 0`})),
+    el("small", {textContent: name}))));
+}
+
 // Accepts 2026-12-31 or 31/12/2026 (day first). Anything else is not a date.
 function parseDate(value = "") {
   let m = value.trim().match(/^(\d{4})-(\d{1,2})-(\d{1,2})/), y, month, day;
@@ -245,18 +312,61 @@ function trend(read) {
   const periods = {};
   dated.forEach(r => (periods[key(r.date)] ??= []).push(r));
   const shownPeriods = Object.entries(periods).slice(-12);
-  const columns = shownPeriods.map(([name, group]) => {
-    const count = kinds => group.filter(r => kinds.includes(kind(r))).length;
-    const parts = [["Negative", "Anger", count(["Negative"])], ["Mixed", "Mixed", count(["Mixed"])],
-                   ["Positive or surprise", "Joy", count(["Positive", "Surprise"])]].filter(p => p[2]);
-    return el("div", {className: "period"},
-      el("b", {textContent: pct(count(["Negative", "Mixed"]) / group.length)}),
-      el("div", {className: "column"}, ...parts.map(([label, color, n]) =>
-        el("i", {title: `${label}: ${n}`, style: `height:${n / group.length * 100}%;background:var(--${color})`}))),
-      el("small", {textContent: (byMonth ? name : "week of " + name.slice(5)) + ` (${group.length})`}));
+  const lines = [["Negative", "Anger", ["Negative"]], ["Mixed", "Mixed", ["Mixed"]],
+                 ["Positive or surprise", "Joy", ["Positive", "Surprise"]]];
+  const data = shownPeriods.map(([name, group]) => ({
+    label: byMonth
+      ? new Date(name + "-01").toLocaleDateString("en-GB", {month: "short", year: "numeric", timeZone: "UTC"})
+      : new Date(name).toLocaleDateString("en-GB", {day: "numeric", month: "short", timeZone: "UTC"}),
+    total: group.length,
+    values: lines.map(([, , kinds]) => group.filter(r => kinds.includes(kind(r))).length / group.length)
+  }));
+  lineChart(data, lines, byMonth);
+}
+
+function svg(tag, attrs = {}, ...children) {
+  const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
+  node.append(...children);
+  return node;
+}
+
+function lineChart(data, lines, byMonth) {
+  const W = 900, H = 320, left = 46, right = 20, top = 16, bottom = 46;
+  const step = (W - left - right) / data.length;
+  const x = i => left + step * (i + .5);
+  const y = v => top + (1 - v) * (H - top - bottom);
+  const text = (content, attrs) => svg("text", {fill: "var(--muted)", "font-size": 13, ...attrs}, content);
+
+  const axes = [0, .25, .5, .75, 1].flatMap(v => [
+    svg("line", {x1: left, x2: W - right, y1: y(v), y2: y(v), stroke: "var(--line)"}),
+    text(pct(v), {x: left - 8, y: y(v) + 4, "text-anchor": "end"})]);
+  const labels = data.flatMap((d, i) => [
+    text(d.label, {x: x(i), y: H - 24, "text-anchor": "middle"}),
+    text(`${d.total} review${d.total === 1 ? "" : "s"}`, {x: x(i), y: H - 7, "text-anchor": "middle", "font-size": 11})]);
+  const series = lines.flatMap(([, color], k) => [
+    svg("polyline", {points: data.map((d, i) => `${x(i)},${y(d.values[k])}`).join(" "), fill: "none",
+      stroke: `var(--${color})`, "stroke-width": 3, "stroke-linejoin": "round"}),
+    ...data.map((d, i) => svg("circle", {cx: x(i), cy: y(d.values[k]), r: 5, fill: `var(--${color})`, stroke: "#fff", "stroke-width": 2}))]);
+
+  // Hovering a period shows its exact numbers
+  const readout = el("p", {className: "readout"});
+  const show = i => readout.textContent = `${byMonth ? "" : "Week of "}${data[i].label}: ` +
+    lines.map(([name], k) => `${name} ${pct(data[i].values[k])}`).join(" · ");
+  const marker = svg("line", {y1: top, y2: H - bottom, stroke: "var(--muted)", "stroke-dasharray": "4 4", visibility: "hidden"});
+  const areas = data.map((d, i) => {
+    const area = svg("rect", {x: left + step * i, y: top, width: step, height: H - top - bottom, fill: "transparent"});
+    area.onmouseenter = () => { marker.setAttribute("x1", x(i)); marker.setAttribute("x2", x(i)); marker.setAttribute("visibility", "visible"); show(i); };
+    return area;
   });
-  $("#trend").replaceChildren(el("div", {className: "columns"}, ...columns),
-    el("p", {className: "note", textContent: "Percentage: reviews with something negative. Red negative, grey mixed, yellow positive or surprise. Review count in brackets; few reviews make a percentage unreliable."}));
+  show(data.length - 1);
+
+  $("#trend").replaceChildren(
+    el("div", {className: "legend"}, ...lines.map(([name, color]) => el("span", {}, el("b", {style: `background:var(--${color})`}), name))),
+    svg("svg", {viewBox: `0 0 ${W} ${H}`, class: "linechart", role: "img", "aria-label": "Share of negative, mixed and positive reviews over time"},
+      ...axes, ...labels, marker, ...series, ...areas),
+    readout,
+    el("p", {className: "note", textContent: "Share of the reviews in each period. With only a few reviews, a percentage can swing a lot."}));
 }
 
 function grid(read) {
@@ -265,7 +375,7 @@ function grid(read) {
   const found = (name, emotion) => read.filter(r => r.topics.some(t => t.topic === name && t.emotion === emotion)).length;
   const most = Math.max(...all.flatMap(c => EMOTIONS.map(e => found(c.name, e))), 1);
   $("#grid").replaceChildren(el("table", {},
-    el("tr", {}, el("th"), ...EMOTIONS.map(e => el("th", {textContent: `${ICONS[e]} ${e}`}))),
+    el("tr", {}, el("th"), ...EMOTIONS.map(e => el("th", {textContent: e}))),
     ...all.map(c => el("tr", {}, el("th", {textContent: c.name}), ...EMOTIONS.map(e => {
       const n = found(c.name, e);
       return el("td", {textContent: n || "", style: `background:color-mix(in srgb,var(--${e}) ${Math.round(n / most * 60)}%,var(--bg))`});
@@ -290,13 +400,12 @@ function showOne(r) {
   const m = r.mixed, name = m ? "Mixed" : r.emotion;
   $("#verdict").style.cssText = `--c:var(--${name});background:color-mix(in srgb,var(--${name}) 10%,white)`;
   $("#verdict").replaceChildren(
-    el("div", {style: "font-size:64px", textContent: m ? ICONS[m.positive] + ICONS[m.negative] : ICONS[r.emotion]}),
     el("h3", {textContent: name}),
     el("p", {textContent: m ? `${m.positive} and ${m.negative}` : r.confidence === null ? "" : `${pct(r.confidence)} confidence`}));
   const card = (title, ...nodes) => el("div", {className: "card"}, el("h2", {textContent: title}), ...nodes);
   if (r.parts.length) $("#detail").append(card("Part by part", el("div", {className: "list"}, ...r.parts.filter(p => !p.error).map(p =>
     el("div", {className: "row", style: `--c:var(--${p.emotion})`},
-      el("span", {className: "tag", textContent: `${ICONS[p.emotion]} ${p.emotion}`}), el("span", {textContent: p.text}),
+      el("span", {className: "tag", textContent: p.emotion}), el("span", {textContent: p.text}),
       el("span", {className: "score", textContent: p.confidence === null ? "" : pct(p.confidence)}))))));
   if (r.words) $("#detail").append(card(`Words behind “${m ? `${m.positive}” and “${m.negative}` : r.emotion}” (estimate)`, el("p", {}, ...r.words.flatMap(([word, s, emotion]) =>
     [el("span", {className: "word", textContent: word,
@@ -307,6 +416,28 @@ function showOne(r) {
 }
 
 // ---------- Model ----------
+function evidence() {
+  const e = info.evidence;
+  if (!e) return [];
+  const card = (title, ...nodes) => el("div", {className: "card", style: "margin-top:20px"}, el("h2", {textContent: title}), ...nodes);
+  const note = textContent => el("p", {className: "note", textContent});
+  const bar = (label, value, color, shown = pct(value)) => el("div", {className: "bar wide", style: `--c:${color}`},
+    el("span", {textContent: label}), el("div", {}, el("i", {style: `width:${value * 100}%`})), el("span", {textContent: shown}));
+  return [
+    card("Far better than guessing",
+      bar("Random guess", e.guess_random, "var(--Mixed)"),
+      bar("Always the most common emotion", e.guess_most_common, "var(--Mixed)"),
+      bar("DistilBERT", e.accuracy, "#2e9e6b"),
+      note(`Accuracy on ${e.test_texts} test texts the model never trained on. 95% margin: ${(e.interval[0] * 100).toFixed(1)}% to ${(e.interval[1] * 100).toFixed(1)}%.`)),
+    card("Every model we tried (macro F1, validation)",
+      ...e.ladder.map(m => bar(m.model, m.f1, m.model === "DistilBERT" ? "#2e9e6b" : "var(--Fear)", (m.f1 * 100).toFixed(1) + "%")),
+      note("DistilBERT was also trained on extra Reddit comments and negation sentences, so not all of its gain comes from the model.")),
+    card("Can its confidence be trusted?",
+      ...e.confidence_bands.map(b => bar(`Says ${b.band} (${b.texts} texts)`, b.accuracy, "#2e9e6b", (b.accuracy * 100).toFixed(1) + "% right")),
+      note("Test set. When the model is less sure it is wrong more often, so low-confidence answers are the ones to check by hand."))
+  ];
+}
+
 function model() {
   const r = info.results;
   if (!r) { $("#metrics").textContent = "No DistilBERT results file found."; return; }
@@ -321,6 +452,7 @@ function model() {
     el("div", {className: "card"}, el("div", {className: "stats", style: "border:0;padding:0"},
       stat(r.test.accuracy, "test accuracy"), stat(r.test.macro_f1, "test macro F1"),
       stat(r.reddit_unseen.accuracy, "unseen Reddit comments"), stat(r.negation.accuracy, "new negation sentences (weak)"))),
+    ...evidence(),
     el("div", {className: "card", style: "margin-top:20px"}, el("h2", {textContent: "Score per emotion (F1, test)"}),
       ...names.map(n => el("div", {className: "bar", style: `--c:var(--${n})`}, el("span", {textContent: n}),
         el("div", {}, el("i", {style: `width:${r.per_emotion[n]["f1-score"] * 100}%`})),
@@ -334,6 +466,6 @@ function model() {
 
 api("info").then(data => {
   info = data;
-  $("#badge").textContent = data.model === "DistilBERT" ? "● DistilBERT" : "⚠ backup SVM model";
+  $("#badge").textContent = data.model === "DistilBERT" ? "DistilBERT" : "Backup SVM model";
   model();
 }).catch(error => $("#badge").textContent = error.message);

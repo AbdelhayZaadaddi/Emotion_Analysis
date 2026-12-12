@@ -69,10 +69,9 @@ def timeline(history, emotions):
 def feed(history, emotions):
     rows = ""
     for _, row in history.tail(6).iloc[::-1].iterrows():
-        emoji, color = emotions.get(row["Emotion"], ("💬", MUTED))
+        emoji, color = emotions.get(row["Emotion"], ("", MUTED))
         rows += (
             f'<div class="feed-row" style="border-color:{color};">'
-            f'<span class="feed-emoji">{emoji}</span>'
             f'<span class="feed-text">{html.escape(str(row["Text"]))}</span>'
             f'<span class="feed-date">{html.escape(str(row["Date"])[:16])}</span></div>'
         )
@@ -94,14 +93,14 @@ def home(history, emotions, model, accuracy, f1):
         top, share = "–", "no analyses yet"
     else:
         counts = history["Emotion"].value_counts()
-        top = f"{emotions.get(counts.index[0], ('💬',))[0]} {counts.index[0]}"
+        top = f"{emotions.get(counts.index[0], ('',))[0]} {counts.index[0]}"
         share = f"{counts.iloc[0] / len(history):.0%} of analyses"
 
     tiles([
-        ("📝", "Analyses", len(history), "saved on this computer"),
-        ("🏆", "Top emotion", top, share),
-        ("🎯", "Test accuracy", f"{accuracy:.1%}", model),
-        ("⚖️", "Test macro F1", f"{f1:.1%}", "all emotions weigh the same"),
+        ("", "Analyses", len(history), "saved on this computer"),
+        ("", "Top emotion", top, share),
+        ("", "Test accuracy", f"{accuracy:.1%}", model),
+        ("", "Test macro F1", f"{f1:.1%}", "all emotions weigh the same"),
     ])
 
     if history.empty:
@@ -129,15 +128,15 @@ def performance(svm, bert):
         test = bert["test"]
         negation = bert.get("negation", {}).get("accuracy")
         items = [
-            ("🎯", "Test accuracy", f"{test['accuracy']:.1%}",
+            ("", "Test accuracy", f"{test['accuracy']:.1%}",
              f"▲ {(test['accuracy'] - old['Accuracy']) * 100:.1f} points vs SVM"),
-            ("⚖️", "Test macro F1", f"{test['macro_f1']:.1%}",
+            ("", "Test macro F1", f"{test['macro_f1']:.1%}",
              f"▲ {(test['macro_f1'] - old['F1-score']) * 100:.1f} points vs SVM"),
-            ("💬", "Unseen Reddit comments", f"{bert['reddit_unseen']['accuracy']:.1%}",
+            ("", "Unseen Reddit comments", f"{bert['reddit_unseen']['accuracy']:.1%}",
              "accuracy on another writing style"),
         ]
         if negation is not None:
-            items.append(("🚫", "New negation sentences", f"{negation:.0%}", "a known weak point"))
+            items.append(("", "New negation sentences", f"{negation:.0%}", "a known weak point"))
         tiles(items)
 
         st.subheader("DistilBERT vs SVM")

@@ -67,11 +67,11 @@ def show_report(results, emotions):
     unsure = int((read["Confidence"] < 0.6).sum())
 
     dashboard.tiles([
-        ("📝", "Reviews", len(read), f"{len(results) - len(read)} unreadable"),
-        ("👍", "Positive", f"{(group == 'Positive').mean():.0%}", "joy and love"),
-        ("🌀", "Mixed", f"{(group == 'Mixed').mean():.0%}", "good and bad points"),
-        ("👎", "Negative", f"{(group == 'Negative').mean():.0%}", "anger, sadness and fear"),
-        ("🤔", "To check by hand", unsure, "confidence under 60%")
+        ("", "Reviews", len(read), f"{len(results) - len(read)} unreadable"),
+        ("", "Positive", f"{(group == 'Positive').mean():.0%}", "joy and love"),
+        ("", "Mixed", f"{(group == 'Mixed').mean():.0%}", "good and bad points"),
+        ("", "Negative", f"{(group == 'Negative').mean():.0%}", "anger, sadness and fear"),
+        ("", "To check by hand", unsure, "confidence under 60%")
     ])
 
     left, right = st.columns([2, 3], gap="large")
@@ -92,7 +92,7 @@ def show_report(results, emotions):
                 emoji, color = emotions[row["Emotion"]]
                 rows += (
                     f'<div class="feed-row" style="border-color:{color};">'
-                    f'<span>{emoji}</span><span>{html.escape(row["Review"][:220])}</span></div>'
+                    f'<span>{html.escape(row["Review"][:220])}</span></div>'
                 )
             st.markdown(f'<div class="panel">{rows}</div>', unsafe_allow_html=True)
 
@@ -111,14 +111,14 @@ def show_report(results, emotions):
     export = shown.assign(Review=shown["Review"].str.replace(r"^([=+\-@])", r"'\1", regex=True))
 
     st.download_button(
-        "⬇️ Download these results (CSV)",
+        "Download these results (CSV)",
         export.to_csv(index=False).encode("utf-8-sig"),
         "feedback_emotions.csv", "text/csv"
     )
 
 
 def render(emotions):
-    st.title("📥 Feedback Analysis")
+    st.title("Feedback Analysis")
     st.write(
         "Upload customer reviews and see how people feel. "
         "English only. Uploaded files are not saved."
@@ -151,7 +151,7 @@ def render(emotions):
 
     key = (upload.file_id if upload else "sample", column)
 
-    if st.button("✨ Analyze reviews", type="primary"):
+    if st.button("Analyze reviews", type="primary"):
         st.session_state["feedback"] = (key, analyze_table(table, column))
 
     saved = st.session_state.get("feedback")

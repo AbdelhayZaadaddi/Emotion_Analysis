@@ -8,10 +8,10 @@ from src.prediction import (analyze, explain_mixed, find_mixed, preprocess_v2, s
 
 
 EXAMPLES = {
-    "😊 Happy customer": "The delivery was fast and I am so happy with the quality!",
-    "🌀 Mixed review": "I love the design. But I am worried the battery will not last.",
-    "🚫 Negation": "I am not happy with the support at all.",
-    "😡 Complaint": "I want my money back, this is completely unacceptable."
+    "Happy customer": "The delivery was fast and I am so happy with the quality!",
+    "Mixed review": "I love the design. But I am worried the battery will not last.",
+    "Negation": "I am not happy with the support at all.",
+    "Complaint": "I want my money back, this is completely unacceptable."
 }
 
 
@@ -42,7 +42,6 @@ def show_result(emotion, confidence, emotions):
             )
 
     card(
-        f'<div class="result-emoji">{emoji}</div>'
         f'<div class="result-name" style="color:{color};">{emotion}</div>'
         f'{details}',
         color,
@@ -55,7 +54,6 @@ def show_mixed(mixed, emotions):
     (good, _), (bad, _) = mixed
 
     card(
-        f'<div class="result-emoji">{emotions[good][0]} {emotions[bad][0]}</div>'
         f'<div class="result-name">Mixed</div>'
         f'<div class="result-sub">'
         f'<span style="color:{emotions[good][1]};">{good}</span> and '
@@ -114,7 +112,7 @@ def show_sentences(sentences, emotions):
 
 def render(emotions):
 
-    st.title("🔍 Emotion Detection")
+    st.title("Emotion Detection")
     st.write("Write in English, or try an example.")
 
     for column, (label, example) in zip(st.columns(len(EXAMPLES)), EXAMPLES.items()):
@@ -130,12 +128,11 @@ def render(emotions):
             height=190
         )
         save = st.checkbox("Save this analysis to history", value=True)
-        clicked = st.button("✨ Analyze Emotion", type="primary", width="stretch")
+        clicked = st.button("Analyze Emotion", type="primary", width="stretch")
 
     if not clicked:
         with right:
             card(
-                '<div class="result-emoji">💬</div>'
                 '<div class="result-sub">Your result will appear here</div>',
                 extra="text-align:center;"
             )

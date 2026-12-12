@@ -1,0 +1,58 @@
+{
+  "test_texts": 2000,
+  "accuracy": 0.9305,
+  "interval": [
+    0.9185095267044423,
+    0.9408398350415161
+  ],
+  "guess_most_common": 0.3475,
+  "guess_random": 0.16666666666666666,
+  "confidence_bands": [
+    {
+      "band": "99% or more",
+      "texts": 1593,
+      "accuracy": 0.9968612680477087
+    },
+    {
+      "band": "90 to 99%",
+      "texts": 163,
+      "accuracy": 0.9141104294478528
+    },
+    {
+      "band": "60 to 90%",
+      "texts": 165,
+      "accuracy": 0.5151515151515151
+    },
+    {
+      "band": "under 60%",
+      "texts": 79,
+      "accuracy": 0.4936708860759494
+    }
+  ],
+  "ladder": [
+    {
+      "model": "Naive Bayes",
+      "f1": 0.5881149015171759
+    },
+    {
+      "model": "Logistic Regression",
+      "f1": 0.812792445551432
+    },
+    {
+      "model": "Random Forest",
+      "f1": 0.8351605787665815
+    },
+    {
+      "model": "SVM",
+      "f1": 0.8561603276148512
+    },
+    {
+      "model": "Improved SVM",
+      "f1": 0.8839414226891403
+    },
+    {
+      "model": "DistilBERT",
+      "f1": 0.9155
+    }
+  ]
+}
