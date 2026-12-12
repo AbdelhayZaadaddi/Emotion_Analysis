@@ -12,8 +12,8 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from src.prediction import (MODEL_NAME, analyze, find_mixed, split_parts,
-                            word_influence)
+from src.prediction import (MODEL_NAME, analyze, explain_mixed, find_mixed,
+                            split_parts, word_influence)
 from src.topics import find_topics
 
 ROOT = Path(__file__).resolve().parent
@@ -63,7 +63,11 @@ def analyze_one(body: Text):
         return result
     parts = split_parts(body.text)
     result["mixed"] = mixed_of(body.text)
-    result["words"] = word_influence(body.text, result["emotion"])
+    if result["mixed"]:
+        result["words"], result["scores"] = explain_mixed(body.text)
+    else:
+        words = word_influence(body.text, result["emotion"])
+        result["words"] = words and [(w, s, result["emotion"]) for w, s in words]
     result["parts"] = [{"text": p, **read(p)} for p in parts] if len(parts) > 1 else []
     return result
 

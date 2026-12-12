@@ -207,3 +207,40 @@ def find_mixed(text, threshold=0.8):
         return None
 
     return best["positive"], best["negative"]
+
+
+def explain_mixed(text):
+    """Words and scores for a mixed text, taken from its parts and not the whole.
+
+    Returns (words, scores): words is [(word, strength, emotion)] in the order of
+    the text, scores is the average of the parts, weighted by their length.
+    """
+    tokens = text.split()
+    words = [(token, 0.0, None) for token in tokens]
+    totals = {name: 0.0 for name in EMOTIONS.values()}
+    total_words = 0
+    position = 0
+
+    for part in split_parts(text):
+        emotion, confidence = analyze(part)
+
+        if confidence is None:
+            continue
+
+        length = len(part.split())
+        total_words += length
+
+        for name, value in confidence.items():
+            totals[name] += value * length
+
+        influence = word_influence(part, emotion) or []
+
+        # Replacer chaque mot à sa position dans le texte d'origine
+        for word, strength in influence:
+            for i in range(position, len(tokens)):
+                if tokens[i].strip(",;") == word.strip(",;"):
+                    words[i] = (tokens[i], strength, emotion)
+                    position = i + 1
+                    break
+
+    return words, {name: value / max(total_words, 1) for name, value in totals.items()}

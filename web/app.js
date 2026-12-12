@@ -298,10 +298,10 @@ function showOne(r) {
     el("div", {className: "row", style: `--c:var(--${p.emotion})`},
       el("span", {className: "tag", textContent: `${ICONS[p.emotion]} ${p.emotion}`}), el("span", {textContent: p.text}),
       el("span", {className: "score", textContent: p.confidence === null ? "" : pct(p.confidence)}))))));
-  if (r.words) $("#detail").append(card(`Words behind “${r.emotion}” (estimate)`, el("p", {}, ...r.words.flatMap(([word, s]) =>
+  if (r.words) $("#detail").append(card(`Words behind “${m ? `${m.positive}” and “${m.negative}` : r.emotion}” (estimate)`, el("p", {}, ...r.words.flatMap(([word, s, emotion]) =>
     [el("span", {className: "word", textContent: word,
-      style: s > .15 ? `background:color-mix(in srgb,var(--${r.emotion}) ${Math.round(Math.min(s, 1) * 55)}%,transparent)` : ""}), " "]))));
-  if (r.scores) $("#detail").append(card(m ? "Scores for the text as a whole" : "All emotions",
+      style: s > .15 ? `background:color-mix(in srgb,var(--${emotion}) ${Math.round(Math.min(s, 1) * 55)}%,transparent)` : ""}), " "]))));
+  if (r.scores) $("#detail").append(card(m ? "All emotions (average of the parts)" : "All emotions",
     ...Object.entries(r.scores).sort((a, b) => b[1] - a[1]).map(([n, v]) => el("div", {className: "bar", style: `--c:var(--${n})`},
       el("span", {textContent: n}), el("div", {}, el("i", {style: `width:${v * 100}%`})), el("span", {textContent: pct(v)})))));
 }

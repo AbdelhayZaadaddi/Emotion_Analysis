@@ -3,7 +3,7 @@ import html
 import streamlit as st
 
 from src.history import save_analysis
-from src.prediction import (analyze, find_mixed, preprocess_v2, split_parts,
+from src.prediction import (analyze, explain_mixed, find_mixed, preprocess_v2, split_parts,
                             word_influence)
 
 
@@ -81,16 +81,16 @@ def show_bars(confidence, emotions):
     card(rows)
 
 
-def show_words(influence, color):
+def show_words(influence, emotions):
 
     spans = []
 
-    for word, strength in influence:
+    for word, strength, emotion in influence:
         style = ""
 
         if strength > 0.15:
             alpha = int(40 + 160 * min(strength, 1))
-            style = f' style="background:{color}{alpha:02x};"'
+            style = f' style="background:{emotions[emotion][1]}{alpha:02x};"'
 
         spans.append(f'<span class="word"{style}>{html.escape(word)}</span>')
 
@@ -163,10 +163,18 @@ def render(emotions):
     if mixed:
         st.info(
             "This text says both something positive and something negative. "
-            "See each part below. The bars show the reading of the text as a whole."
+            "Each part is read separately. The bars show the average of the parts."
         )
     elif confidence and confidence[emotion] < 0.6:
         st.info("The model is not sure. This text may mix several emotions.")
+
+    if mixed:
+        influence, confidence = explain_mixed(text)
+        label = f"{mixed[0][0]} and {mixed[1][0]}"
+    else:
+        found = word_influence(text, emotion)
+        influence = found and [(w, s, emotion) for w, s in found]
+        label = emotion
 
     if confidence:
         bars, words = st.columns(2, gap="large")
@@ -177,12 +185,10 @@ def render(emotions):
 
         with words:
             st.subheader("Words that mattered")
-            influence = word_influence(text, emotion)
-
             if influence:
-                show_words(influence, emotions[emotion][1])
+                show_words(influence, emotions)
                 st.caption(
-                    f"Highlighted words push the answer towards {emotion}. "
+                    f"Highlighted words push the answer towards {label}. "
                     "This is an estimate."
                 )
             else:
