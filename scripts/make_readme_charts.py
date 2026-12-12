@@ -1,6 +1,8 @@
 """Create the charts shown in README.md.  Run: python scripts/make_readme_charts.py"""
 from pathlib import Path
 
+import json
+
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -71,12 +73,15 @@ first = pd.read_csv(ROOT / "results" / "evaluation" / "models_comparison.csv")
 bars("first_models.png", "First comparison (validation, macro F1)", first.Model.tolist(),
      [("F1", (first["F1-score"] * 100).round(1).tolist(), PURPLE)])
 
+bert = json.loads((ROOT / "results" / "improvement" / "distilbert_results.json").read_text())
 bars("svm_vs_distilbert.png", "Improved SVM vs DistilBERT (accuracy)",
      ["Validation", "Test", "Unseen Reddit comments"],
-     [("SVM", [91.0, 88.9, 38.4], PURPLE), ("DistilBERT", [94.7, 92.9, 83.5], GREEN)])
+     [("SVM", [91.0, 88.9, 38.4], PURPLE),
+      ("DistilBERT", [round(bert[k]["accuracy"] * 100, 1)
+                      for k in ("validation", "test", "reddit_unseen")], GREEN)])
 
 bars("distilbert_per_emotion.png", "DistilBERT on the test set, per emotion (F1)", NAMES,
-     [("F1", [96.5, 94.9, 84.0, 92.7, 89.6, 70.9], GREEN)])
+     [("F1", [round(bert["per_emotion"][n]["f1-score"] * 100, 1) for n in NAMES], GREEN)])
 
 flow("how_prediction_works.png", [
     ("Your sentence (English)", GREY),

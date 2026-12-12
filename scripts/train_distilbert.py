@@ -16,6 +16,7 @@ from transformers import (AutoModelForSequenceClassification, AutoTokenizer,
                           get_linear_schedule_with_warmup, set_seed)
 
 from build_dataset import LABELS, ROOT, normalize
+from negation import test_rows, train_rows
 
 OUT = ROOT / "models" / "distilbert"
 EPOCHS, BATCH, REDDIT_ROWS = 3, 32, 3000
@@ -29,7 +30,8 @@ original = data[data.source == "original"]
 reddit_train, reddit_eval = train_test_split(
     data[data.source == "goemotions"], test_size=0.2,
     stratify=data[data.source == "goemotions"].label, random_state=42)
-train = pd.concat([original, reddit_train.sample(REDDIT_ROWS, random_state=42)])
+train = pd.concat([original, reddit_train.sample(REDDIT_ROWS, random_state=42),
+                   train_rows()])
 
 
 def split(name):
@@ -100,6 +102,7 @@ report = {
     "validation": scores(validation),
     "test": scores(test),
     "reddit_unseen": scores(reddit_eval),
+    "negation": scores(test_rows()),
     "hard_sentences": f"{sum(LABELS[g] == r['Expected'].lower() for g, r in zip(guesses, hard))}/{len(hard)}",
 }
 predicted = predict(test.text)

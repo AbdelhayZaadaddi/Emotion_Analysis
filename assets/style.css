@@ -130,3 +130,52 @@ hr {
     font-size: 13px;
     padding: 20px;
 }
+
+/* Page de détection */
+.panel {
+    background: #172236;
+    border: 1px solid #34445C;
+    border-radius: 16px;
+    padding: 22px;
+    margin-bottom: 14px;
+}
+
+.result-sub { color: #BFCBDE; margin-top: 4px; }
+
+.chip {
+    display: inline-block;
+    margin-top: 12px;
+    padding: 4px 14px;
+    border-radius: 99px;
+    background: #ffffff14;
+    font-size: 14px;
+}
+
+.bar-row { display: flex; align-items: center; gap: 10px; margin: 9px 0; }
+.bar-label { width: 105px; font-size: 14px; }
+.bar-value { width: 42px; text-align: right; font-size: 13px; color: #BFCBDE; }
+.bar-track { flex: 1; height: 10px; background: #0B1120; border-radius: 99px; overflow: hidden; }
+.bar-fill { display: block; height: 100%; border-radius: 99px; }
+
+.word { padding: 3px 6px; border-radius: 6px; }
+
+/* Cartes de statistiques personnalisées */
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); gap: 14px; margin: 6px 0 22px; }
+.tile { background: #172236; border: 1px solid #293850; border-radius: 16px; padding: 18px 20px; }
+.tile-label { color: #9FB0C9; font-size: 13px; }
+.tile-value { font-size: 30px; font-weight: 700; margin: 4px 0; }
+.tile-note { color: #9FB0C9; font-size: 12px; }
+
+.feed-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-left: 3px solid; margin: 6px 0; background: #0B112080; border-radius: 6px; }
+.feed-text { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.feed-date { color: #9FB0C9; font-size: 12px; white-space: nowrap; }
+
+.hero .chip { margin: 4px 4px 0 0; }
+
+/* Menu latéral */
+[data-testid="stSidebar"] [role="radiogroup"] label { width: 100%; padding: 8px 10px; border-radius: 10px; }
+[data-testid="stSidebar"] [role="radiogroup"] label:has(input:checked) { background: #7965D533; }
+
+/* Boutons d'exemple : plus discrets que le bouton principal */
+.stButton > button[kind="secondary"] { background: #172236; border: 1px solid #34445C; }
+.stButton > button[kind="secondary"]:hover { background: #22304A; border-color: #7965D5; box-shadow: none; }

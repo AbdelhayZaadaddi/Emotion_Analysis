@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<title>EmotionAI · Customer feedback</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="brand"><span class="logo"></span>EmotionAI</div>
+  <nav>
+    <button data-view="reviews" class="on">Reviews</button>
+    <button data-view="try">Try a sentence</button>
+    <button data-view="model">The model</button>
+  </nav>
+  <span id="badge" class="badge">loading…</span>
+</header>
+
+<main>
+  <section id="reviews" class="view on">
+    <div class="intro">
+      <h1>What are your customers<br><em>feeling?</em></h1>
+      <p>Drop a CSV of reviews, or paste them one per line. English only. Nothing is saved.</p>
+    </div>
+    <div class="input card" id="drop">
+      <textarea id="paste" placeholder="Paste reviews here, one per line…"></textarea>
+      <div class="actions">
+        <label class="btn ghost">Upload CSV<input type="file" id="file" accept=".csv" hidden></label>
+        <button class="btn ghost" id="sample">Use sample reviews</button>
+        <button class="btn" id="run">Analyze reviews</button>
+      </div>
+      <div id="columnBox" hidden>Review column: <select id="column"></select></div>
+    </div>
+    <p id="status" role="status"></p>
+
+    <div id="report" hidden>
+      <div class="card summary">
+        <h2>In short</h2>
+        <div id="summary"></div>
+      </div>
+      <div class="card" style="margin-bottom:20px">
+        <h2>What they talk about</h2>
+        <div id="topics"></div>
+        <p class="note">Topics are found from keywords. Click one to see its reviews.</p>
+      </div>
+      <div class="card">
+        <h2>The mood, at a glance</h2>
+        <div id="spectrum" class="spectrum"></div>
+        <div id="legend" class="legend"></div>
+        <div id="stats" class="stats"></div>
+      </div>
+      <div class="listhead">
+        <div id="filters" class="filters"></div>
+        <button class="btn ghost" id="export">Download CSV</button>
+      </div>
+      <div id="list" class="list"></div>
+    </div>
+  </section>
+
+  <section id="try" class="view">
+    <div class="intro"><h1>Try a <em>sentence.</em></h1></div>
+    <div class="two">
+      <div class="card">
+        <textarea id="one" maxlength="5000">I love the design. But I am worried the battery will not last.</textarea>
+        <div class="actions"><button class="btn" id="go">Analyze</button></div>
+      </div>
+      <div id="verdict" class="card verdict"><p>Your result appears here.</p></div>
+    </div>
+    <div id="detail"></div>
+  </section>
+
+  <section id="model" class="view">
+    <div class="intro"><h1>How much can you <em>trust it?</em></h1></div>
+    <div id="metrics"></div>
+  </section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

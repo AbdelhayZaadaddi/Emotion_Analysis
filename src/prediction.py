@@ -1,3 +1,6 @@
+import math
+import re
+
 import joblib
 
 from pathlib import Path
@@ -96,3 +99,111 @@ def analyze(text):
 def predict_emotion(text):
 
     return analyze(text)[0]
+
+
+def split_sentences(text):
+    parts = re.split(r"(?<=[.!?])\s+|\n+", text.strip())
+    return [p for p in parts if preprocess_v2(p).strip()]
+
+
+def word_influence(text, emotion, max_words=60):
+    """How much each word supports the emotion: remove it and see what changes.
+
+    Returns [(word, strength between -1 and 1)], or None with the SVM.
+    """
+    words = text.split()
+
+    if not 2 <= len(words) <= max_words:
+        return None
+
+    def log_odds(sentence):
+        confidence = analyze(sentence)[1]
+        if confidence is None:
+            return None
+        p = min(max(confidence[emotion], 1e-6), 1 - 1e-6)
+        return math.log(p / (1 - p))
+
+    full = log_odds(text)
+
+    if full is None:
+        return None
+
+    drops = []
+    for i in range(len(words)):
+        without = log_odds(" ".join(words[:i] + words[i + 1:]))
+        drops.append(0.0 if without is None else full - without)
+
+    # Small changes are noise: only scale up when some word clearly matters
+    largest = max(max(abs(d) for d in drops), 1.0)
+
+    return [(w, d / largest) for w, d in zip(words, drops)]
+
+
+def analyze_many(texts):
+    """Analyze a list of texts. Returns [(emotion or None, confidence or None)]."""
+    results = []
+
+    for text in texts:
+        emotion, confidence = analyze(str(text))
+
+        if emotion not in EMOTIONS.values():
+            results.append((None, None))
+        else:
+            results.append(
+                (emotion, confidence[emotion] if confidence else None)
+            )
+
+    return results
+
+
+POSITIVE = {"Joy", "Love"}
+NEGATIVE = {"Sadness", "Anger", "Fear"}
+
+
+def split_parts(text):
+    """Sentences, also cut at "but", "however" and "although"."""
+    parts = []
+
+    for sentence in split_sentences(text):
+        pieces = re.split(
+            r"[,;]?\s*\b(?:but|however|although)\b[,]?\s*",
+            sentence,
+            flags=re.IGNORECASE
+        )
+        pieces = [p.strip() for p in pieces if p.strip()]
+
+        # Des morceaux trop courts ("but no") n'ont pas de sens seuls
+        if all(len(p.split()) >= 3 for p in pieces):
+            parts += pieces
+        else:
+            parts.append(sentence)
+
+    return parts
+
+
+def find_mixed(text, threshold=0.8):
+    """Return (positive, negative) as (emotion, confidence) when both are clear.
+
+    None for a text with one side only, or with the SVM.
+    """
+    parts = split_parts(text)
+
+    if len(parts) < 2:
+        return None
+
+    best = {}
+
+    for part in parts:
+        emotion, confidence = analyze(part)
+
+        if confidence is None or confidence[emotion] < threshold:
+            continue
+
+        for side, group in (("positive", POSITIVE), ("negative", NEGATIVE)):
+            if emotion in group and confidence[emotion] > best.get(side, ("", 0))[1]:
+                best[side] = (emotion, confidence[emotion])
+
+    if len(best) < 2:
+        return None
+
+    return best["positive"], best["negative"]

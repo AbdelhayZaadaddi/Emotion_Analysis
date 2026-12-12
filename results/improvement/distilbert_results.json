@@ -1,97 +1,101 @@
 {
   "validation": {
-    "accuracy": 0.9465,
-    "macro_f1": 0.9224
+    "accuracy": 0.9415,
+    "macro_f1": 0.9155
   },
   "test": {
-    "accuracy": 0.929,
-    "macro_f1": 0.881
+    "accuracy": 0.9305,
+    "macro_f1": 0.8901
   },
   "reddit_unseen": {
-    "accuracy": 0.8345,
-    "macro_f1": 0.8069
+    "accuracy": 0.8319,
+    "macro_f1": 0.8012
   },
-  "hard_sentences": "5/6",
+  "negation": {
+    "accuracy": 0.2917,
+    "macro_f1": 0.1652
+  },
+  "hard_sentences": "4/6",
   "per_emotion": {
     "Sadness": {
-      "precision": 0.9688,
+      "precision": 0.9722,
       "recall": 0.9621,
-      "f1-score": 0.9655
+      "f1-score": 0.9671
     },
     "Joy": {
-      "precision": 0.9496,
-      "recall": 0.9482,
-      "f1-score": 0.9489
+      "precision": 0.9591,
+      "recall": 0.9439,
+      "f1-score": 0.9514
     },
     "Love": {
-      "precision": 0.8242,
-      "recall": 0.8553,
-      "f1-score": 0.8395
+      "precision": 0.8046,
+      "recall": 0.8805,
+      "f1-score": 0.8408
     },
     "Anger": {
-      "precision": 0.9336,
-      "recall": 0.92,
-      "f1-score": 0.9267
+      "precision": 0.9231,
+      "recall": 0.9164,
+      "f1-score": 0.9197
     },
     "Fear": {
-      "precision": 0.8514,
-      "recall": 0.9464,
-      "f1-score": 0.8964
+      "precision": 0.8803,
+      "recall": 0.9196,
+      "f1-score": 0.8996
     },
     "Surprise": {
-      "precision": 0.8864,
-      "recall": 0.5909,
-      "f1-score": 0.7091
+      "precision": 0.8,
+      "recall": 0.7273,
+      "f1-score": 0.7619
     }
   },
   "confusion_matrix": [
     [
       559,
-      6,
-      0,
-      9,
-      7,
-      0
-    ],
-    [
-      2,
-      659,
-      29,
-      4,
-      0,
-      1
-    ],
-    [
-      0,
-      22,
-      136,
+      5,
       1,
-      0,
-      0
-    ],
-    [
-      9,
-      1,
-      0,
-      253,
       11,
-      1
+      5,
+      0
     ],
     [
+      1,
+      656,
+      33,
       5,
       0,
-      0,
-      4,
-      212,
-      3
+      0
     ],
     [
+      1,
+      17,
+      140,
+      1,
+      0,
+      0
+    ],
+    [
+      10,
       2,
-      6,
+      0,
+      252,
+      10,
+      1
+    ],
+    [
+      3,
       0,
       0,
-      19,
-      39
+      4,
+      206,
+      11
+    ],
+    [
+      1,
+      4,
+      0,
+      0,
+      13,
+      48
     ]
   ]
 }

@@ -5,12 +5,11 @@ import json
 
 from pathlib import Path
 
-from src.preprocessing import preprocess_v2
-from src.prediction import analyze, MODEL_NAME
+from src import dashboard, detection_page, feedback_page
+from src.prediction import MODEL_NAME
 
 from src.history import (
     load_history,
-    save_analysis,
     clear_history
 )
 
@@ -125,6 +124,7 @@ with st.sidebar:
         "NAVIGATION",
         [
             "🏠 Dashboard",
+            "📥 Feedback Analysis",
             "🔍 Emotion Detection",
             "📋 History",
             "📊 Model Performance",
@@ -134,7 +134,13 @@ with st.sidebar:
 
     st.divider()
 
-    st.success(f"{MODEL_NAME} Model Active")
+    if MODEL_NAME == "DistilBERT":
+        st.success("DistilBERT Model Active")
+    else:
+        st.warning(
+            "Backup SVM model active. For DistilBERT, start the app with: "
+            ".venv/bin/python -m streamlit run app.py"
+        )
 
     st.caption("Academic Project | 2026-2027")
 
@@ -145,77 +151,18 @@ with st.sidebar:
 
 if page == "🏠 Dashboard":
 
-    history = load_history()
+    dashboard.home(
+        load_history(), emotions, MODEL_NAME, active_accuracy, active_f1
+    )
 
-    st.markdown("""
-    <div class="hero">
-        <h1>Understand human emotions.</h1>
-        <p>
-            Discover the emotions behind your words
-            using Artificial Intelligence,
-            Natural Language Processing and Machine Learning.
-        </p>
-    </div>
-    """, unsafe_allow_html=True)
 
-    col1, col2, col3, col4 = st.columns(4)
+# ======================================
+# FEEDBACK ANALYSIS
+# ======================================
 
-    col1.metric("Total Analyses", len(history))
-    col2.metric("Emotion Classes", "6")
-    col3.metric("Test Accuracy", f"{active_accuracy:.1%}")
-    col4.metric("Test F1-score", f"{active_f1:.1%}")
+elif page == "📥 Feedback Analysis":
 
-    st.divider()
-
-    st.subheader("Supported Emotions")
-
-    cols = st.columns(3)
-
-    for i, (emotion, info) in enumerate(emotions.items()):
-
-        emoji, color = info
-
-        with cols[i % 3]:
-
-            st.markdown(
-                f"""
-                <div class="emotion-card">
-                    <div style="font-size:40px;">
-                        {emoji}
-                    </div>
-                    <h3 style="color:{color};">
-                        {emotion}
-                    </h3>
-                </div>
-                """,
-                unsafe_allow_html=True
-            )
-
-    st.divider()
-
-    st.subheader("Emotion Distribution")
-
-    if not history.empty:
-
-        distribution = (
-            history["Emotion"]
-            .value_counts()
-            .reindex(emotions.keys(), fill_value=0)
-        )
-
-        st.bar_chart(distribution)
-
-        st.subheader("Recent Analyses")
-
-        st.dataframe(
-            history.tail(5).iloc[::-1],
-            hide_index=True,
-            width="stretch"
-        )
-
-    else:
-
-        st.info("No analyses recorded yet.")
+    feedback_page.render(emotions)
 
 
 # ======================================
@@ -224,104 +171,7 @@ if page == "🏠 Dashboard":
 
 elif page == "🔍 Emotion Detection":
 
-    st.title("🔍 Emotion Detection")
-
-    st.write(
-        "Enter an English text to discover "
-        "its dominant emotion."
-    )
-
-    text = st.text_area(
-        "Your text",
-        placeholder="Write something here...",
-        height=200
-    )
-
-    col1, col2 = st.columns(2)
-
-    col1.caption(f"Words: {len(text.split())}")
-    col2.caption(f"Characters: {len(text)}")
-
-    save_to_history = st.checkbox(
-        "Save this analysis to history",
-        value=True
-    )
-
-    st.caption(
-        "Saved texts are stored locally in a CSV file."
-    )
-
-    if st.button(
-        "✨ Analyze Emotion",
-        width="stretch"
-    ):
-
-        if not text.strip():
-
-            st.warning("Please enter a text.")
-
-        else:
-
-            with st.spinner("Analyzing your text..."):
-
-                emotion, confidence = analyze(text)
-
-                if emotion in emotions:
-
-                    emoji, color = emotions[emotion]
-
-                    if save_to_history:
-                        save_analysis(text, emotion)
-
-                    st.markdown(
-                        f"""
-                        <div class="result-card"
-                             style="border:2px solid {color};">
-
-                            <div class="result-emoji">
-                                {emoji}
-                            </div>
-
-                            <p>Detected Emotion</p>
-
-                            <div class="result-name"
-                                 style="color:{color};">
-                                {emotion}
-                            </div>
-
-                        </div>
-                        """,
-                        unsafe_allow_html=True
-                    )
-
-                    if confidence:
-
-                        if confidence[emotion] < 0.6:
-                            st.info(
-                                "The model is not sure. This text may be "
-                                "ambiguous or mix several emotions."
-                            )
-
-                        st.subheader("Confidence per emotion")
-
-                        for name, value in sorted(
-                            confidence.items(),
-                            key=lambda item: item[1],
-                            reverse=True
-                        ):
-
-                            st.progress(value, text=f"{name}: {value:.1%}")
-
-                    if save_to_history:
-                        st.success("Analysis saved successfully.")
-
-                    with st.expander("Preprocessed Text"):
-
-                        st.write(preprocess_v2(text))
-
-                else:
-
-                    st.warning(emotion)
+    detection_page.render(emotions)
 
 
 # ======================================
@@ -344,20 +194,23 @@ elif page == "📋 History":
 
     else:
 
-        col1, col2, col3 = st.columns(3)
+        counts = history["Emotion"].value_counts()
 
-        col1.metric("Total Analyses", len(history))
+        dashboard.tiles([
+            ("📝", "Analyses", len(history), "in your history"),
+            ("🏆", "Most frequent", counts.index[0], f"{counts.iloc[0]} times"),
+            ("🎨", "Emotions seen", len(counts), "out of 6")
+        ])
 
-        dominant = history["Emotion"].mode()[0]
+        left, right = st.columns(2, gap="large")
 
-        col2.metric("Most Frequent Emotion", dominant)
+        with left:
+            st.subheader("Distribution")
+            dashboard.emotion_bars(history, emotions)
 
-        col3.metric(
-            "Detected Classes",
-            history["Emotion"].nunique()
-        )
-
-        st.divider()
+        with right:
+            st.subheader("Over time")
+            dashboard.timeline(history, emotions)
 
         # Filtres
         col1, col2 = st.columns(2)
@@ -405,20 +258,6 @@ elif page == "📋 History":
             hide_index=True
         )
 
-        st.divider()
-
-        st.subheader("Emotion Statistics")
-
-        distribution = (
-            history["Emotion"]
-            .value_counts()
-            .reindex(emotions.keys(), fill_value=0)
-        )
-
-        st.bar_chart(distribution)
-
-        st.divider()
-
         # Export CSV
         st.download_button(
             label="⬇️ Export filtered history (CSV)",
@@ -454,96 +293,7 @@ elif page == "📊 Model Performance":
 
     st.title("📊 Model Performance")
 
-    if bert:
-
-        st.subheader("DistilBERT compared with the SVM")
-
-        comparison = pd.DataFrame({
-            "Improved SVM": [
-                svm[split].loc["Accuracy", "Improved SVM"]
-                for split in ("Validation", "Test")
-            ],
-            "DistilBERT": [
-                bert["validation"]["accuracy"],
-                bert["test"]["accuracy"]
-            ]
-        }, index=["Validation", "Test"])
-
-        st.bar_chart(comparison, stack=False)
-
-        st.dataframe(comparison.style.format("{:.1%}"))
-
-        st.caption("Accuracy. DistilBERT was also trained on extra Reddit comments.")
-
-        st.subheader("DistilBERT per emotion (test set)")
-
-        st.dataframe(
-            pd.DataFrame(bert["per_emotion"]).T.style.format("{:.1%}")
-        )
-
-        st.subheader("DistilBERT confusion matrix (test set)")
-
-        st.caption("Rows are the true emotion, columns are the prediction.")
-
-        names = list(bert["per_emotion"])
-
-        st.dataframe(
-            pd.DataFrame(bert["confusion_matrix"], index=names, columns=names)
-        )
-
-        st.divider()
-
-    st.subheader("SVM improvement")
-
-    for split, table in svm.items():
-
-        st.markdown(f"**{split} results** (precision, recall and F1 are macro-averaged)")
-
-        st.bar_chart(table, stack=False)
-
-        st.dataframe(table.style.format("{:.2%}"))
-
-    st.caption(
-        "The improved SVM scores higher on validation, "
-        "but the gain does not carry over to the test set."
-    )
-
-    st.divider()
-
-    # Graphiques générés dans les notebooks
-    charts = {
-        "Preprocessing Comparison":
-            "preprocessing_comparison.png",
-
-        "TF-IDF Optimization":
-            "tfidf_optimization.png",
-
-        "Improved Models Comparison":
-            "improved_models_comparison.png",
-
-        "Test Set Comparison":
-            "final_comparison.png"
-    }
-
-    for title, filename in charts.items():
-
-        path = (
-            BASE_DIR
-            / "results"
-            / "improvement"
-            / filename
-        )
-
-        if path.exists():
-
-            st.subheader(title)
-
-            st.image(str(path))
-
-    st.info(
-        "The model can make mistakes, especially "
-        "on long or emotionally ambiguous texts."
-    )
+    dashboard.performance(svm, bert)
 
 
 # ======================================

@@ -1,6 +1,6 @@
 # EmotionAI: emotion detection in English text
 
-EmotionAI reads an English sentence and says which of six emotions it expresses:
+EmotionAI helps you understand **customer reviews and feedback**. It reads English text and says which of six emotions it expresses:
 **sadness, joy, love, anger, fear or surprise**. It has a web dashboard built with Streamlit.
 
 ## 1. The project in one picture
@@ -51,6 +51,22 @@ an answer without confidence values.
 
 ![How a prediction works](results/readme/how_prediction_works.png)
 
+The detection page also shows:
+- a second emotion when the text is mixed
+- the words that pushed the answer (estimated by removing one word at a time)
+- the emotion of each sentence, for texts with several sentences
+
+DistilBERT was also trained on short template sentences with negation (`scripts/negation.py`).
+
+## Customer feedback analysis
+
+The **Feedback Analysis** page takes a CSV file of reviews and shows the share of positive and
+negative and mixed reviews, the emotions found, which reviews to read first and a CSV of the results.
+`data/sample_reviews.csv` contains invented examples.
+
+The model was **not trained on customer reviews**, and it has no "neutral" answer: a factual
+sentence still gets an emotion. Check important results by hand.
+
 ## 5. Run the project
 
 You need Python 3.11.
@@ -59,7 +75,7 @@ You need Python 3.11.
 python3.11 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-streamlit run app.py
+python -m streamlit run app.py   # not the Anaconda "streamlit"
 ```
 
 DistilBERT is not stored in Git. To create it (a few minutes on an Apple M1 Pro):
@@ -68,6 +84,19 @@ DistilBERT is not stored in Git. To create it (a few minutes on an Apple M1 Pro)
 python scripts/build_dataset.py
 python scripts/train_distilbert.py
 ```
+
+### Web interface
+
+A second interface, made for customer feedback, uses the same model:
+
+```bash
+python server.py
+```
+
+Then open http://127.0.0.1:8000. It also shows what customers talk about (delivery, price,
+support, quality, app and website), how each topic feels, and a short summary. Topics are
+found from keyword lists in `src/topics.py`, so a review using other words gets no topic.
+It does not save any text. The code is in `server.py` and `web/`.
 
 ## 6. Folders
 
@@ -86,13 +115,14 @@ python scripts/train_distilbert.py
 **Limits**
 - English only, and one emotion per sentence.
 - Surprise is the weakest emotion.
-- Negation can fail: "I am not happy" is detected as joy, by both models.
+- Negation is only partly solved: "I am not happy" now gives sadness, but on 24 negated
+  sentences with new wording DistilBERT gets only 7 right.
 - The confidence can be very high even when the answer is wrong.
 - The improved SVM scored higher than the previous SVM on validation, but not on test.
 - The Reddit score uses the same source as part of the training data, so real users' text
   may score lower.
 
 **Planned**
-- [ ] Add training examples with negation ("not happy")
+- [ ] Add more varied negation examples
 - [ ] Add more surprise examples
 - [ ] Build a hand-written hard test set
