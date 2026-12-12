@@ -83,4 +83,7 @@ def preprocess_text(text):
 # Prétraitement du modèle amélioré V2
 def preprocess_v2(text):
 
+    # Les données d'entraînement écrivent "dont" et "im" sans apostrophe
+    text = re.sub(r"['’]", "", text)
+
     return clean_text(text)

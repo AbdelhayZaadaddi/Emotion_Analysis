@@ -1,12 +1,12 @@
 
 import streamlit as st
 import pandas as pd
-import html
+import json
 
 from pathlib import Path
 
 from src.preprocessing import preprocess_v2
-from src.prediction import predict_emotion
+from src.prediction import analyze, MODEL_NAME
 
 from src.history import (
     load_history,
@@ -54,6 +54,62 @@ emotions = {
 
 
 # ======================================
+# RESULTATS DES MODELES
+# ======================================
+
+METRICS = ["Accuracy", "Precision", "Recall", "F1-score"]
+
+IMPROVEMENT_DIR = BASE_DIR / "results" / "improvement"
+
+
+def svm_results():
+
+    validation = pd.read_csv(
+        IMPROVEMENT_DIR / "improved_models_comparison.csv"
+    ).set_index("Version")
+
+    test = pd.read_csv(
+        IMPROVEMENT_DIR / "final_comparison.csv"
+    ).set_index("Model")
+
+    return {
+        "Validation": pd.DataFrame({
+            "Previous SVM": validation.loc["V1 - Preprocessing complet", METRICS],
+            "Improved SVM": validation.loc["V2 - TF-IDF optimisé", METRICS]
+        }).astype(float),
+        "Test": pd.DataFrame({
+            "Previous SVM": test.loc["Ancien SVM", METRICS],
+            "Improved SVM": test.loc["SVM amélioré", METRICS]
+        }).astype(float)
+    }
+
+
+def bert_results():
+
+    path = IMPROVEMENT_DIR / "distilbert_results.json"
+
+    if not path.exists():
+        return None
+
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+svm = svm_results()
+
+bert = bert_results()
+
+if MODEL_NAME == "DistilBERT" and bert:
+
+    active_accuracy = bert["test"]["accuracy"]
+    active_f1 = bert["test"]["macro_f1"]
+
+else:
+
+    active_accuracy = svm["Test"].loc["Accuracy", "Improved SVM"]
+    active_f1 = svm["Test"].loc["F1-score", "Improved SVM"]
+
+
+# ======================================
 # NAVIGATION
 # ======================================
 
@@ -78,7 +134,7 @@ with st.sidebar:
 
     st.divider()
 
-    st.success("SVM Model Active")
+    st.success(f"{MODEL_NAME} Model Active")
 
     st.caption("Academic Project | 2026-2027")
 
@@ -106,8 +162,8 @@ if page == "🏠 Dashboard":
 
     col1.metric("Total Analyses", len(history))
     col2.metric("Emotion Classes", "6")
-    col3.metric("Validation Accuracy", "90.95%")
-    col4.metric("Validation F1-score", "88.39%")
+    col3.metric("Test Accuracy", f"{active_accuracy:.1%}")
+    col4.metric("Test F1-score", f"{active_f1:.1%}")
 
     st.divider()
 
@@ -154,7 +210,7 @@ if page == "🏠 Dashboard":
         st.dataframe(
             history.tail(5).iloc[::-1],
             hide_index=True,
-            use_container_width=True
+            width="stretch"
         )
 
     else:
@@ -197,7 +253,7 @@ elif page == "🔍 Emotion Detection":
 
     if st.button(
         "✨ Analyze Emotion",
-        use_container_width=True
+        width="stretch"
     ):
 
         if not text.strip():
@@ -208,7 +264,7 @@ elif page == "🔍 Emotion Detection":
 
             with st.spinner("Analyzing your text..."):
 
-                emotion = predict_emotion(text)
+                emotion, confidence = analyze(text)
 
                 if emotion in emotions:
 
@@ -237,6 +293,24 @@ elif page == "🔍 Emotion Detection":
                         """,
                         unsafe_allow_html=True
                     )
+
+                    if confidence:
+
+                        if confidence[emotion] < 0.6:
+                            st.info(
+                                "The model is not sure. This text may be "
+                                "ambiguous or mix several emotions."
+                            )
+
+                        st.subheader("Confidence per emotion")
+
+                        for name, value in sorted(
+                            confidence.items(),
+                            key=lambda item: item[1],
+                            reverse=True
+                        ):
+
+                            st.progress(value, text=f"{name}: {value:.1%}")
 
                     if save_to_history:
                         st.success("Analysis saved successfully.")
@@ -327,7 +401,7 @@ elif page == "📋 History":
 
         st.dataframe(
             filtered.iloc[::-1],
-            use_container_width=True,
+            width="stretch",
             hide_index=True
         )
 
@@ -380,39 +454,59 @@ elif page == "📊 Model Performance":
 
     st.title("📊 Model Performance")
 
-    st.subheader("Improved SVM — Validation Results")
+    if bert:
 
-    col1, col2, col3, col4 = st.columns(4)
+        st.subheader("DistilBERT compared with the SVM")
 
-    col1.metric("Accuracy", "90.95%", "+1.50 pts")
-    col2.metric("Precision", "87.67%", "+2.13 pts")
-    col3.metric("Recall", "89.31%", "+1.52 pts")
-    col4.metric("F1-score", "88.39%", "+1.82 pts")
+        comparison = pd.DataFrame({
+            "Improved SVM": [
+                svm[split].loc["Accuracy", "Improved SVM"]
+                for split in ("Validation", "Test")
+            ],
+            "DistilBERT": [
+                bert["validation"]["accuracy"],
+                bert["test"]["accuracy"]
+            ]
+        }, index=["Validation", "Test"])
+
+        st.bar_chart(comparison, stack=False)
+
+        st.dataframe(comparison.style.format("{:.1%}"))
+
+        st.caption("Accuracy. DistilBERT was also trained on extra Reddit comments.")
+
+        st.subheader("DistilBERT per emotion (test set)")
+
+        st.dataframe(
+            pd.DataFrame(bert["per_emotion"]).T.style.format("{:.1%}")
+        )
+
+        st.subheader("DistilBERT confusion matrix (test set)")
+
+        st.caption("Rows are the true emotion, columns are the prediction.")
+
+        names = list(bert["per_emotion"])
+
+        st.dataframe(
+            pd.DataFrame(bert["confusion_matrix"], index=names, columns=names)
+        )
+
+        st.divider()
+
+    st.subheader("SVM improvement")
+
+    for split, table in svm.items():
+
+        st.markdown(f"**{split} results** (precision, recall and F1 are macro-averaged)")
+
+        st.bar_chart(table, stack=False)
+
+        st.dataframe(table.style.format("{:.2%}"))
 
     st.caption(
-        "Macro-averaged metrics, compared with "
-        "the previous optimized SVM on validation data."
+        "The improved SVM scores higher on validation, "
+        "but the gain does not carry over to the test set."
     )
-
-    st.divider()
-
-    st.subheader("Model Improvement")
-
-    comparison = pd.DataFrame({
-        "Previous SVM": [
-            0.8945, 0.8554, 0.8779, 0.8657
-        ],
-        "Improved SVM": [
-            0.9095, 0.8767, 0.8931, 0.8839
-        ]
-    }, index=[
-        "Accuracy",
-        "Precision",
-        "Recall",
-        "F1-score"
-    ])
-
-    st.bar_chart(comparison)
 
     st.divider()
 
@@ -487,6 +581,7 @@ elif page == "ℹ️ About":
     - Natural Language Processing
     - TF-IDF
     - Support Vector Machine
+    - DistilBERT (PyTorch and Transformers)
     - Streamlit
     - CSS
     """)
@@ -495,12 +590,16 @@ elif page == "ℹ️ About":
 
     st.write(
         "Hugging Face Emotion Dataset — "
-        "20,000 original texts and 6 emotion classes."
+        "20,000 original texts and 6 emotion classes. "
+        "DistilBERT also uses 3,000 Reddit comments from GoEmotions."
     )
 
     st.subheader("Selected Model")
 
-    st.success("SVM V2 — Optimized TF-IDF")
+    st.success(
+        "DistilBERT (fine-tuned)" if MODEL_NAME == "DistilBERT"
+        else "SVM V2 — Optimized TF-IDF"
+    )
 
     st.subheader("Application Features")
 

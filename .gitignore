@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+.DS_Store
+
+# Recreated by the scripts (too large for GitHub)
+models/distilbert/
+dataset_external/
